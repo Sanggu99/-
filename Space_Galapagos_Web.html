@@ -1,0 +1,2946 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Galapagos 웹 시뮬레이터 (Grid Optimization)</title>
+    <style>
+        body { font-family: 'Pretendard', sans-serif; background: #121212; color: #ddd; margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        #sidebar { width: 320px; background: #1e1e1e; padding: 20px; border-right: 1px solid #333; display: flex; flex-direction: column; gap: 15px; overflow-y: auto; }
+        #main { flex: 1; position: relative; background: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        
+        h1 { margin: 0; font-size: 18px; color: #fff; border-bottom: 2px solid #555; padding-bottom: 10px; }
+        .stat-box { background: #2a2a2a; padding: 10px; border-radius: 6px; font-size: 13px; font-family: monospace; }
+        
+        button { background: #4caf50; color: #fff; border: none; padding: 10px; font-weight: bold; border-radius: 4px; cursor: pointer; transition: 0.2s; }
+        button:hover { background: #388e3c; }
+        button.stop { background: #f44336; }
+        button.stop:hover { background: #d32f2f; }
+        
+        #history { display: flex; flex-direction: column; gap: 8px; }
+        .history-item { background: #333; padding: 8px; cursor: pointer; font-size: 12px; border-radius: 4px; border: 1px solid transparent; }
+        .history-item:hover { border-color: #4caf50; }
+        
+        /* Grid Canvas */
+        #grid { position: relative; border: 1px dashed #555; background: #1a1a1a; margin-top: 20px;}
+        .cell { position: absolute; border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 0 4px rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: bold; color: #111; overflow: hidden; text-align: center; }
+        .cell-bg { position: absolute; border: 1px solid #222; box-sizing: border-box; }
+        
+        /* Compass */
+        #compass { position: absolute; bottom: 20px; right: 20px; font-size: 24px; color: #fff; font-weight: bold; opacity: 0.5; }
+    </style>
+</head>
+<body>
+
+<div id="sidebar">
+    <h1>Galapagos Web<br><span style="font-size:12px; font-weight:normal; color:#aaa;">Space Layout Optimizer</span></h1>
+    
+    <div>
+        <label style="font-size: 12px">최적화 할 층:</label>
+        <select id="floor-select" style="width: 100%; padding: 5px; margin-top: 5px; background: #333; color: white; border: 1px solid #444;">
+            <option value="1F">1F</option>
+            <option value="2F" selected>2F</option>
+            <option value="3F">3F</option>
+            <option value="4F">4F</option>
+        </select>
+    </div>
+
+    <button id="btn-toggle" onclick="toggleOptimization()">🚀 최적화 시작 (Start)</button>
+    
+    <div class="stat-box">
+        대지: 135m x 124m<br>
+        그리드: 16열 x 15행 (8.4x7.9m)<br>
+        건폐율: 최대 50%
+    </div>
+    
+    <div class="stat-box">
+        <b>세대 (Generation):</b> <span id="val-gen">0</span><br>
+        <b>현재 온도 (Temp):</b> <span id="val-temp">100.0</span><br>
+        <b>최고 점수 (Best):</b> <span id="val-score" style="color:#4caf50">0</span>
+    </div>
+
+    <div style="border-top: 1px solid #444; padding-top: 15px;">
+        <h3 style="margin:0 0 10px 0; font-size: 14px;">저장된 우수 대안 (Top 5)</h3>
+        <div id="history"></div>
+    </div>
+</div>
+
+<div id="main">
+    <div style="color: #888; margin-bottom: 5px; font-weight: bold;">북(N)</div>
+    <div id="grid"></div>
+    <div style="color: #888; margin-top: 5px; font-weight: bold;">남(S) - (교과교실 남향 선호)</div>
+    <div id="compass">⬇️ SOUTH</div>
+</div>
+
+<script>
+// JSON placeholder
+const dbData = {
+  "nodes": [
+    {
+      "id": "국어교실_1",
+      "category": "교과교실(이론)",
+      "name": "국어교실",
+      "floor": "2F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "최소 66㎡이상 확보"
+    },
+    {
+      "id": "국어교실_2",
+      "category": "교과교실(이론)",
+      "name": "국어교실",
+      "floor": "3F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "최소 66㎡이상 확보"
+    },
+    {
+      "id": "국어교실_3",
+      "category": "교과교실(이론)",
+      "name": "국어교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "최소 66㎡이상 확보"
+    },
+    {
+      "id": "국어교실_4",
+      "category": "교과교실(이론)",
+      "name": "국어교실",
+      "floor": "2F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "최소 66㎡이상 확보"
+    },
+    {
+      "id": "국어교실_5",
+      "category": "교과교실(이론)",
+      "name": "국어교실",
+      "floor": "3F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "최소 66㎡이상 확보"
+    },
+    {
+      "id": "국어교실_6",
+      "category": "교과교실(이론)",
+      "name": "국어교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "최소 66㎡이상 확보"
+    },
+    {
+      "id": "국어교실_7",
+      "category": "교과교실(이론)",
+      "name": "국어교실",
+      "floor": "2F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "최소 66㎡이상 확보"
+    },
+    {
+      "id": "영어교실_1",
+      "category": "교과교실(이론)",
+      "name": "영어교실",
+      "floor": "3F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "영어교실_2",
+      "category": "교과교실(이론)",
+      "name": "영어교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "영어교실_3",
+      "category": "교과교실(이론)",
+      "name": "영어교실",
+      "floor": "2F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "영어교실_4",
+      "category": "교과교실(이론)",
+      "name": "영어교실",
+      "floor": "3F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "영어교실_5",
+      "category": "교과교실(이론)",
+      "name": "영어교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "수학교실_1",
+      "category": "교과교실(이론)",
+      "name": "수학교실",
+      "floor": "2F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "수학교실_2",
+      "category": "교과교실(이론)",
+      "name": "수학교실",
+      "floor": "3F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "수학교실_3",
+      "category": "교과교실(이론)",
+      "name": "수학교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "수학교실_4",
+      "category": "교과교실(이론)",
+      "name": "수학교실",
+      "floor": "2F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "수학교실_5",
+      "category": "교과교실(이론)",
+      "name": "수학교실",
+      "floor": "3F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "수학교실_6",
+      "category": "교과교실(이론)",
+      "name": "수학교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "사회/도덕교실_1",
+      "category": "교과교실(이론)",
+      "name": "사회/도덕교실",
+      "floor": "2F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "사회/도덕교실_2",
+      "category": "교과교실(이론)",
+      "name": "사회/도덕교실",
+      "floor": "3F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "사회/도덕교실_3",
+      "category": "교과교실(이론)",
+      "name": "사회/도덕교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "사회/도덕교실_4",
+      "category": "교과교실(이론)",
+      "name": "사회/도덕교실",
+      "floor": "2F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "사회/도덕교실_5",
+      "category": "교과교실(이론)",
+      "name": "사회/도덕교실",
+      "floor": "3F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "사회/도덕교실_6",
+      "category": "교과교실(이론)",
+      "name": "사회/도덕교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "사회/도덕교실_7",
+      "category": "교과교실(이론)",
+      "name": "사회/도덕교실",
+      "floor": "2F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "사회/도덕교실_8",
+      "category": "교과교실(이론)",
+      "name": "사회/도덕교실",
+      "floor": "3F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "과학교실_1",
+      "category": "교과교실(이론)",
+      "name": "과학교실",
+      "floor": "3F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "과학교실_2",
+      "category": "교과교실(이론)",
+      "name": "과학교실",
+      "floor": "3F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "기술가정교실_1",
+      "category": "교과교실(이론)",
+      "name": "기술가정교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "정보교실_1",
+      "category": "교과교실(이론)",
+      "name": "정보교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "정보교실_2",
+      "category": "교과교실(이론)",
+      "name": "정보교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "선택교과교실_1",
+      "category": "교과교실(이론)",
+      "name": "선택교과교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "선택교과교실_2",
+      "category": "교과교실(이론)",
+      "name": "선택교과교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "예술교실_1",
+      "category": "교과교실(이론)",
+      "name": "예술교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "창체교실_1",
+      "category": "교과교실(이론)",
+      "name": "창체교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "창체교실_2",
+      "category": "교과교실(이론)",
+      "name": "창체교실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "다목적실(중)_1",
+      "category": "교과교실(이론)",
+      "name": "다목적실(중)",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "다목적 공용교실(이론)"
+    },
+    {
+      "id": "다목적실(중)_2",
+      "category": "교과교실(이론)",
+      "name": "다목적실(중)",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "다목적 공용교실(이론)"
+    },
+    {
+      "id": "특수학급_1",
+      "category": "교과교실(이론)",
+      "name": "특수학급",
+      "floor": "1F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "교실 내 화장실 미설치/이동편의 고려"
+    },
+    {
+      "id": "과학 실험실습실_1",
+      "category": "교과교실(실습)",
+      "name": "과학 실험실습실",
+      "floor": "3F",
+      "area": 132.72,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "준비실 포함"
+    },
+    {
+      "id": "과학 실험실습실_2",
+      "category": "교과교실(실습)",
+      "name": "과학 실험실습실",
+      "floor": "3F",
+      "area": 132.72,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "준비실 포함"
+    },
+    {
+      "id": "과학 실험실습실_3",
+      "category": "교과교실(실습)",
+      "name": "과학 실험실습실",
+      "floor": "3F",
+      "area": 132.72,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "준비실 포함"
+    },
+    {
+      "id": "기술가정 실험실습실_1",
+      "category": "교과교실(실습)",
+      "name": "기술가정 실험실습실",
+      "floor": "4F",
+      "area": 132.72,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "준비실 포함"
+    },
+    {
+      "id": "기술가정 실험실습실_2",
+      "category": "교과교실(실습)",
+      "name": "기술가정 실험실습실",
+      "floor": "4F",
+      "area": 132.72,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "준비실 포함"
+    },
+    {
+      "id": "정보실습실_1",
+      "category": "교과교실(실습)",
+      "name": "정보실습실",
+      "floor": "4F",
+      "area": 99.54,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "정보이론(지원)실_1",
+      "category": "교과교실(실습)",
+      "name": "정보이론(지원)실",
+      "floor": "4F",
+      "area": 99.54,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "음악실_1",
+      "category": "교과교실(실습)",
+      "name": "음악실",
+      "floor": "3F",
+      "area": 132.72,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "준비실 포함"
+    },
+    {
+      "id": "음악실_2",
+      "category": "교과교실(실습)",
+      "name": "음악실",
+      "floor": "3F",
+      "area": 132.72,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "준비실 포함"
+    },
+    {
+      "id": "미술실_1",
+      "category": "교과교실(실습)",
+      "name": "미술실",
+      "floor": "3F",
+      "area": 132.72,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "준비실 포함"
+    },
+    {
+      "id": "다목적실(대)_1",
+      "category": "교과교실(실습)",
+      "name": "다목적실(대)",
+      "floor": "4F",
+      "area": 99.54,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "홈베이스 ZONE",
+        "러닝허브 ZONE",
+        "학년교사실"
+      ],
+      "tension_weight": 0.8,
+      "remarks": "다목적 공용교실(실습)"
+    },
+    {
+      "id": "하이브리드실_1",
+      "category": "부속공간",
+      "name": "하이브리드실",
+      "floor": "4F",
+      "area": 99.54,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [],
+      "tension_weight": 0.5,
+      "remarks": ""
+    },
+    {
+      "id": "러닝허브 ZONE_1",
+      "category": "부속공간",
+      "name": "러닝허브 ZONE",
+      "floor": "2F",
+      "area": 456.3,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_1",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "1F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_2",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "2F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_3",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "3F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_4",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "4F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_5",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "1F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_6",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "2F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_7",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "3F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_8",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "4F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_9",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "1F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_10",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "2F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_11",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "3F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_12",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "4F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "포켓허브 ZONE_13",
+      "category": "부속공간",
+      "name": "포켓허브 ZONE",
+      "floor": "1F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "동아리ZONE_1",
+      "category": "융복합시설(중앙허브)",
+      "name": "동아리ZONE",
+      "floor": "3F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 0.5,
+      "remarks": ""
+    },
+    {
+      "id": "동아리ZONE_2",
+      "category": "융복합시설(중앙허브)",
+      "name": "동아리ZONE",
+      "floor": "3F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 0.5,
+      "remarks": ""
+    },
+    {
+      "id": "동아리ZONE_3",
+      "category": "융복합시설(중앙허브)",
+      "name": "동아리ZONE",
+      "floor": "3F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 0.5,
+      "remarks": ""
+    },
+    {
+      "id": "동아리ZONE_4",
+      "category": "융복합시설(중앙허브)",
+      "name": "동아리ZONE",
+      "floor": "3F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 0.5,
+      "remarks": ""
+    },
+    {
+      "id": "동아리ZONE_5",
+      "category": "융복합시설(중앙허브)",
+      "name": "동아리ZONE",
+      "floor": "3F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [],
+      "tension_weight": 0.5,
+      "remarks": ""
+    },
+    {
+      "id": "시청각ZONE_1",
+      "category": "융복합시설(중앙허브)",
+      "name": "시청각ZONE",
+      "floor": "1F",
+      "area": 132.72,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [],
+      "tension_weight": 0.5,
+      "remarks": ""
+    },
+    {
+      "id": "도서/열람 ZONE_1",
+      "category": "융복합시설(중앙허브)",
+      "name": "도서/열람 ZONE",
+      "floor": "2F",
+      "area": 244.0,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "러닝허브 ZONE"
+      ],
+      "tension_weight": 0.8,
+      "remarks": ""
+    },
+    {
+      "id": "홈베이스 ZONE_1",
+      "category": "융복합시설(중앙허브)",
+      "name": "홈베이스 ZONE",
+      "floor": "3F",
+      "area": 152.1,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [],
+      "tension_weight": 1.0,
+      "remarks": ""
+    },
+    {
+      "id": "학년교사실_1",
+      "category": "지원시설(교용)",
+      "name": "학년교사실",
+      "floor": "2F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": ""
+    },
+    {
+      "id": "학년교사실_2",
+      "category": "지원시설(교용)",
+      "name": "학년교사실",
+      "floor": "3F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": ""
+    },
+    {
+      "id": "학년교사실_3",
+      "category": "지원시설(교용)",
+      "name": "학년교사실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": ""
+    },
+    {
+      "id": "교무센터_1",
+      "category": "지원시설(교용)",
+      "name": "교무센터",
+      "floor": "2F",
+      "area": 132.72,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": ""
+    },
+    {
+      "id": "교사연구실_1",
+      "category": "지원시설(교용)",
+      "name": "교사연구실",
+      "floor": "2F",
+      "area": 165.9,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": ""
+    },
+    {
+      "id": "교직원휴게실_1",
+      "category": "지원시설(교용)",
+      "name": "교직원휴게실",
+      "floor": "2F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": "남/여 구분 (탈의/샤워실 포함)"
+    },
+    {
+      "id": "교직원휴게실_2",
+      "category": "지원시설(교용)",
+      "name": "교직원휴게실",
+      "floor": "2F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": "남/여 구분 (탈의/샤워실 포함)"
+    },
+    {
+      "id": "Wee클래스(상담실)_1",
+      "category": "지원시설(학생용)",
+      "name": "Wee클래스(상담실)",
+      "floor": "2F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "러닝허브 ZONE",
+        "식당"
+      ],
+      "tension_weight": 0.6,
+      "remarks": ""
+    },
+    {
+      "id": "식당_1",
+      "category": "지원시설(학생용)",
+      "name": "식당",
+      "floor": "1F",
+      "area": 608.4,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "러닝허브 ZONE",
+        "식당",
+        "조리실"
+      ],
+      "tension_weight": 0.9,
+      "remarks": "2교대 기준"
+    },
+    {
+      "id": "조리실_1",
+      "category": "지원시설(학생용)",
+      "name": "조리실",
+      "floor": "1F",
+      "area": 338.0,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "러닝허브 ZONE",
+        "식당",
+        "식당"
+      ],
+      "tension_weight": 0.9,
+      "remarks": ""
+    },
+    {
+      "id": "다목적강당_1",
+      "category": "지원시설(학생용)",
+      "name": "다목적강당",
+      "floor": "1F",
+      "area": 967.0,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "러닝허브 ZONE",
+        "식당"
+      ],
+      "tension_weight": 0.6,
+      "remarks": "무대, 준비실, 화장실 등 포함"
+    },
+    {
+      "id": "학생자치실_1",
+      "category": "지원시설(학생용)",
+      "name": "학생자치실",
+      "floor": "4F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "러닝허브 ZONE",
+        "식당"
+      ],
+      "tension_weight": 0.6,
+      "remarks": ""
+    },
+    {
+      "id": "교육복지활동실_1",
+      "category": "지원시설(학생용)",
+      "name": "교육복지활동실",
+      "floor": "4F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "러닝허브 ZONE",
+        "식당"
+      ],
+      "tension_weight": 0.6,
+      "remarks": ""
+    },
+    {
+      "id": "보건실_1",
+      "category": "지원시설(학생용)",
+      "name": "보건실",
+      "floor": "1F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "러닝허브 ZONE",
+        "식당"
+      ],
+      "tension_weight": 0.6,
+      "remarks": ""
+    },
+    {
+      "id": "교장실_1",
+      "category": "관리행정시설",
+      "name": "교장실",
+      "floor": "1F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": "회의실 포함"
+    },
+    {
+      "id": "전산(성적처리)실_1",
+      "category": "관리행정시설",
+      "name": "전산(성적처리)실",
+      "floor": "1F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": ""
+    },
+    {
+      "id": "방송실_1",
+      "category": "관리행정시설",
+      "name": "방송실",
+      "floor": "1F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": "스튜디오 포함"
+    },
+    {
+      "id": "행정실_1",
+      "category": "관리행정시설",
+      "name": "행정실",
+      "floor": "1F",
+      "area": 99.54,
+      "width": 8.4,
+      "depth": 15.8,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": ""
+    },
+    {
+      "id": "인쇄실_1",
+      "category": "관리행정시설",
+      "name": "인쇄실",
+      "floor": "1F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": ""
+    },
+    {
+      "id": "학부모 커뮤니티실_1",
+      "category": "관리행정시설",
+      "name": "학부모 커뮤니티실",
+      "floor": "1F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": "운영위원회실 겸용"
+    },
+    {
+      "id": "문서(보관)실_1",
+      "category": "관리행정시설",
+      "name": "문서(보관)실",
+      "floor": "1F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": ""
+    },
+    {
+      "id": "청소원휴게실_1",
+      "category": "관리행정시설",
+      "name": "청소원휴게실",
+      "floor": "1F",
+      "area": 16.59,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": "남/여 구분, 샤워실 포함"
+    },
+    {
+      "id": "청소원휴게실_2",
+      "category": "관리행정시설",
+      "name": "청소원휴게실",
+      "floor": "1F",
+      "area": 16.59,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": "남/여 구분, 샤워실 포함"
+    },
+    {
+      "id": "다목적실_1",
+      "category": "관리행정시설",
+      "name": "다목적실",
+      "floor": "1F",
+      "area": 66.36,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": "창고, 회의실 등"
+    },
+    {
+      "id": "관리실_1",
+      "category": "관리행정시설",
+      "name": "관리실",
+      "floor": "1F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": "당직실, 방개실 포함"
+    },
+    {
+      "id": "학교지킴이실_1",
+      "category": "관리행정시설",
+      "name": "학교지킴이실",
+      "floor": "1F",
+      "area": 33.18,
+      "width": 8.4,
+      "depth": 7.9,
+      "adjacent_to_types": [
+        "교무센터",
+        "교장실"
+      ],
+      "tension_weight": 0.7,
+      "remarks": "실외"
+    }
+  ],
+  "links": [
+    {
+      "source": "국어교실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_1",
+      "target": "학년교사실_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_2",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_2",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_2",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_3",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_3",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_3",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_4",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_4",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_4",
+      "target": "학년교사실_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_5",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_5",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_5",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_6",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_6",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_6",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_7",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_7",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "국어교실_7",
+      "target": "학년교사실_1",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_1",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_2",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_2",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_2",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_3",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_3",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_3",
+      "target": "학년교사실_1",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_4",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_4",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_4",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_5",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_5",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "영어교실_5",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_1",
+      "target": "학년교사실_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_2",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_2",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_2",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_3",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_3",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_3",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_4",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_4",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_4",
+      "target": "학년교사실_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_5",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_5",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_5",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_6",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_6",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "수학교실_6",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_1",
+      "target": "학년교사실_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_2",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_2",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_2",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_3",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_3",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_3",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_4",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_4",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_4",
+      "target": "학년교사실_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_5",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_5",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_5",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_6",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_6",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_6",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_7",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_7",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_7",
+      "target": "학년교사실_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_8",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_8",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "사회/도덕교실_8",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "과학교실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "과학교실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "과학교실_1",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "과학교실_2",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "과학교실_2",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "과학교실_2",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "기술가정교실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "기술가정교실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "기술가정교실_1",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "정보교실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "정보교실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "정보교실_1",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "정보교실_2",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "정보교실_2",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "정보교실_2",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "선택교과교실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "선택교과교실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "선택교과교실_1",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "선택교과교실_2",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "선택교과교실_2",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "선택교과교실_2",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "예술교실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "예술교실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "예술교실_1",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "창체교실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "창체교실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "창체교실_1",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "창체교실_2",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "창체교실_2",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "창체교실_2",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "다목적실(중)_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "다목적실(중)_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "다목적실(중)_1",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "다목적실(중)_2",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "다목적실(중)_2",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "다목적실(중)_2",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "특수학급_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "특수학급_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "특수학급_1",
+      "target": "학년교사실_1",
+      "tension": 0.8
+    },
+    {
+      "source": "과학 실험실습실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "과학 실험실습실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "과학 실험실습실_1",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "과학 실험실습실_2",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "과학 실험실습실_2",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "과학 실험실습실_2",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "과학 실험실습실_3",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "과학 실험실습실_3",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "과학 실험실습실_3",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "기술가정 실험실습실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "기술가정 실험실습실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "기술가정 실험실습실_1",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "기술가정 실험실습실_2",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "기술가정 실험실습실_2",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "기술가정 실험실습실_2",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "정보실습실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "정보실습실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "정보실습실_1",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "정보이론(지원)실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "정보이론(지원)실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "정보이론(지원)실_1",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "음악실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "음악실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "음악실_1",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "음악실_2",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "음악실_2",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "음악실_2",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "미술실_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "미술실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "미술실_1",
+      "target": "학년교사실_2",
+      "tension": 0.8
+    },
+    {
+      "source": "다목적실(대)_1",
+      "target": "홈베이스 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "다목적실(대)_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "다목적실(대)_1",
+      "target": "학년교사실_3",
+      "tension": 0.8
+    },
+    {
+      "source": "도서/열람 ZONE_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.8
+    },
+    {
+      "source": "학년교사실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "학년교사실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "학년교사실_2",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "학년교사실_2",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "학년교사실_3",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "학년교사실_3",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "교무센터_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "교무센터_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "교사연구실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "교사연구실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "교직원휴게실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "교직원휴게실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "교직원휴게실_2",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "교직원휴게실_2",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "Wee클래스(상담실)_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.6
+    },
+    {
+      "source": "Wee클래스(상담실)_1",
+      "target": "식당_1",
+      "tension": 0.6
+    },
+    {
+      "source": "식당_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.9
+    },
+    {
+      "source": "식당_1",
+      "target": "식당_1",
+      "tension": 0.9
+    },
+    {
+      "source": "식당_1",
+      "target": "조리실_1",
+      "tension": 0.9
+    },
+    {
+      "source": "조리실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.9
+    },
+    {
+      "source": "조리실_1",
+      "target": "식당_1",
+      "tension": 0.9
+    },
+    {
+      "source": "조리실_1",
+      "target": "식당_1",
+      "tension": 0.9
+    },
+    {
+      "source": "다목적강당_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.6
+    },
+    {
+      "source": "다목적강당_1",
+      "target": "식당_1",
+      "tension": 0.6
+    },
+    {
+      "source": "학생자치실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.6
+    },
+    {
+      "source": "학생자치실_1",
+      "target": "식당_1",
+      "tension": 0.6
+    },
+    {
+      "source": "교육복지활동실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.6
+    },
+    {
+      "source": "교육복지활동실_1",
+      "target": "식당_1",
+      "tension": 0.6
+    },
+    {
+      "source": "보건실_1",
+      "target": "러닝허브 ZONE_1",
+      "tension": 0.6
+    },
+    {
+      "source": "보건실_1",
+      "target": "식당_1",
+      "tension": 0.6
+    },
+    {
+      "source": "교장실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "교장실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "전산(성적처리)실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "전산(성적처리)실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "방송실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "방송실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "행정실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "행정실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "인쇄실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "인쇄실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "학부모 커뮤니티실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "학부모 커뮤니티실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "문서(보관)실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "문서(보관)실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "청소원휴게실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "청소원휴게실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "청소원휴게실_2",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "청소원휴게실_2",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "다목적실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "다목적실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "관리실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "관리실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    },
+    {
+      "source": "학교지킴이실_1",
+      "target": "교무센터_1",
+      "tension": 0.7
+    },
+    {
+      "source": "학교지킴이실_1",
+      "target": "교장실_1",
+      "tension": 0.7
+    }
+  ]
+};
+
+// Constants
+const GRID_ROWS = 15; // Y (North to South)
+const GRID_COLS = 16; // X (West to East)
+const CELL_W = 42;    // pixels (8.4m * 5)
+const CELL_H = 39.5;  // pixels (7.9m * 5)
+
+// Polyomino rules
+const SHAPES = {
+    1: [ [[0,0]] ],
+    2: [ [[0,0],[1,0]], [[0,0],[0,1]] ],
+    3: [
+        [[0,0],[1,0],[2,0]], [[0,0],[0,1],[0,2]], // Linear
+        [[0,0],[1,0],[0,1]], [[0,0],[1,0],[1,1]], [[0,0],[0,1],[1,1]], [[1,0],[0,1],[1,1]] // L shape
+    ],
+    4: [
+        [[0,0],[1,0],[0,1],[1,1]], // Square
+        [[0,0],[1,0],[2,0],[3,0]], [[0,0],[0,1],[0,2],[0,3]], // Linear
+        [[0,0],[1,0],[2,0],[0,1]], [[0,0],[1,0],[2,0],[2,1]], // L shape variations
+        [[0,0],[1,0],[0,1],[0,2]], [[0,1],[1,1],[1,0],[1,-1]]
+    ]
+};
+
+// Colors for category
+const colors = {
+    "교과교실(이론)": "#FFb3ba",
+    "교과교실(실습)": "#FFdfba",
+    "부속공간": "#ffffba",
+    "융복합시설(중앙허브)": "#baffc9",
+    "지원시설(교용)": "#bae1ff",
+    "지원시설(학생용)": "#d0baff",
+    "관리행정시설": "#ffb3e6"
+};
+
+let optimizer = null;
+let isRunning = false;
+let topLayouts = [];
+let animFrame;
+
+// DOM
+const gridEl = document.getElementById("grid");
+const btnToggle = document.getElementById("btn-toggle");
+const valGen = document.getElementById("val-gen");
+const valTemp = document.getElementById("val-temp");
+const valScore = document.getElementById("val-score");
+const historyEl = document.getElementById("history");
+
+function initGridUI() {
+    gridEl.style.width = (GRID_COLS * CELL_W) + "px";
+    gridEl.style.height = (GRID_ROWS * CELL_H) + "px";
+    
+    // Draw grid background cells
+    gridEl.innerHTML = '';
+    for(let r=0; r<GRID_ROWS; r++) {
+        for(let c=0; c<GRID_COLS; c++) {
+            let bg = document.createElement("div");
+            bg.className = "cell-bg";
+            bg.style.width = CELL_W + "px";
+            bg.style.height = CELL_H + "px";
+            bg.style.left = (c * CELL_W) + "px";
+            bg.style.top = (r * CELL_H) + "px";
+            gridEl.appendChild(bg);
+        }
+    }
+}
+
+function processRoomData(floorStr) {
+    let nodes = dbData.nodes.filter(n => n.floor === floorStr);
+    return nodes.map(n => {
+        let area = n.area;
+        let mods = Math.max(1, Math.round(area / 66.36));
+        return {
+            id: n.id,
+            name: n.name.replace(/_1|_2|_3|_4|_5|_6|_7|_8/, ''),
+            category: n.category,
+            modules: mods,
+            adj: n.adjacent_to_types
+        };
+    });
+}
+
+function getRandomShape(m) {
+    if(m <= 4 && SHAPES[m]) {
+        let list = SHAPES[m];
+        return list[Math.floor(Math.random() * list.length)];
+    }
+    // Fallback block for large
+    let w = Math.ceil(Math.sqrt(m));
+    if(w>3) w=3; // cap width
+    let s = [];
+    for(let i=0; i<w; i++){
+        for(let j=0; j<Math.ceil(m/w); j++){
+            if(s.length < m) s.push([i,j]);
+        }
+    }
+    return s;
+}
+
+// -------------------------------------------------------------
+// Galapagos Optimizer (Simulated Annealing on Grid)
+// -------------------------------------------------------------
+class Galapagos {
+    constructor(rooms) {
+        this.rooms = rooms;
+        this.generation = 0;
+        this.temperature = 100.0;
+        this.layout = this.createRandomLayout();
+        this.score = this.evaluate(this.layout);
+        this.bestLayout = JSON.parse(JSON.stringify(this.layout));
+        this.bestScore = this.score;
+        this.lastRenderTime = 0;
+    }
+
+    createRandomLayout() {
+        return this.rooms.map(r => ({
+            id: r.id,
+            x: Math.floor(Math.random() * GRID_COLS),
+            y: Math.floor(Math.random() * GRID_ROWS),
+            shapeObj: getRandomShape(r.modules),
+            room: r
+        }));
+    }
+
+    step() {
+        for(let k=0; k<50; k++) { // 50 mutations per frame
+            let nextLayout = JSON.parse(JSON.stringify(this.layout));
+            let rIdx = Math.floor(Math.random() * nextLayout.length);
+            let type = Math.random();
+            
+            if(type < 0.3) {
+                // local move
+                nextLayout[rIdx].x += Math.floor(Math.random()*3)-1;
+                nextLayout[rIdx].y += Math.floor(Math.random()*3)-1;
+            } else if(type < 0.6) {
+                // global jump
+                nextLayout[rIdx].x = Math.floor(Math.random() * GRID_COLS);
+                nextLayout[rIdx].y = Math.floor(Math.random() * GRID_ROWS);
+            } else {
+                // shape mutation
+                nextLayout[rIdx].shapeObj = getRandomShape(nextLayout[rIdx].room.modules);
+            }
+
+            // clamp bounds roughly (penalty will handle exact out of bounds)
+            nextLayout[rIdx].x = Math.max(-2, Math.min(GRID_COLS+2, nextLayout[rIdx].x));
+            nextLayout[rIdx].y = Math.max(-2, Math.min(GRID_ROWS+2, nextLayout[rIdx].y));
+
+            let nextScore = this.evaluate(nextLayout);
+            let diff = nextScore - this.score;
+            
+            // Acceptance probability
+            if(diff >= 0 || Math.random() < Math.exp(diff / this.temperature)) {
+                this.layout = nextLayout;
+                this.score = nextScore;
+
+                if(this.score > this.bestScore && this.evaluateOverlap(this.layout) === 0) {
+                    this.bestScore = this.score;
+                    this.bestLayout = JSON.parse(JSON.stringify(this.layout));
+                    checkAndSaveTop(this.bestScore, this.bestLayout, this.generation);
+                }
+            }
+        }
+        this.generation++;
+        this.temperature = Math.max(0.1, this.temperature * 0.999);
+    }
+    
+    evaluateOverlap(layout) {
+        let grid = Array(GRID_ROWS+10).fill(0).map(()=>Array(GRID_COLS+10).fill(0));
+        let overlaps = 0;
+        for(let item of layout) {
+            for(let cell of item.shapeObj) {
+                let gx = item.x + cell[0] + 5;
+                let gy = item.y + cell[1] + 5;
+                if(grid[gy] && grid[gy][gx] !== undefined) {
+                    grid[gy][gx]++;
+                    if(grid[gy][gx] > 1) overlaps++;
+                }
+            }
+        }
+        return overlaps;
+    }
+
+    evaluate(layout) {
+        let score = 0;
+        let grid = Array(GRID_ROWS).fill(0).map(()=>Array(GRID_COLS).fill(0));
+        let overlaps = 0;
+        let outOfBounds = 0;
+        let positions = {};
+
+        // 1. Density & Collision
+        for(let item of layout) {
+            let cx = 0, cy = 0;
+            for(let cell of item.shapeObj) {
+                let gx = item.x + cell[0];
+                let gy = item.y + cell[1];
+                if(gx >= 0 && gx < GRID_COLS && gy >= 0 && gy < GRID_ROWS) {
+                    grid[gy][gx]++;
+                    if(grid[gy][gx] > 1) overlaps++;
+                } else {
+                    outOfBounds++;
+                }
+                cx += gx; cy += gy;
+            }
+            positions[item.id] = { x: cx / item.shapeObj.length, y: cy / item.shapeObj.length };
+        }
+        
+        score -= overlaps * 2000;
+        score -= outOfBounds * 5000;
+
+        // 2. BCR Penalty (Too spread out -> penalty to clump them like a mass)
+        // Measure bounding box or center of gravity
+        let cgX = 0, cgY = 0;
+        let validPos = 0;
+        for(let p in positions) { cgX += positions[p].x; cgY += positions[p].y; validPos++; }
+        cgX /= validPos; cgY /= validPos;
+        for(let p in positions) {
+            let d = Math.abs(positions[p].x - cgX) + Math.abs(positions[p].y - cgY);
+            score -= d * 1; // Slight gravity to center
+        }
+
+        // 3. Adjacency & South Facing
+        for(let item of layout) {
+            let p1 = positions[item.id];
+            
+            // South Preference for Classrooms
+            if(item.room.category.includes("교과")) {
+                score += (p1.y) * 15; // south is +Y
+            } else if(item.room.category.includes("지원") || item.room.category.includes("관리")) {
+                score -= (p1.y) * 5; // Admin slightly prefers north/entrance
+            }
+
+            // Adjacency springs
+            for(let targetStr of item.room.adj) {
+                let targets = layout.filter(x => x.room.name === targetStr);
+                for(let t of targets) {
+                    let p2 = positions[t.id];
+                    let dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+                    if(dist > 2) score -= (dist - 2) * 20; 
+                }
+            }
+        }
+        return score;
+    }
+}
+
+// -------------------------------------------------------------
+// UI & Render loop
+// -------------------------------------------------------------
+
+function renderLayout(layout) {
+    // Clear old blocks
+    document.querySelectorAll('.cell').forEach(e => e.remove());
+    
+    for(let item of layout) {
+        for(let i=0; i<item.shapeObj.length; i++) {
+            let cell = item.shapeObj[i];
+            let gx = item.x + cell[0];
+            let gy = item.y + cell[1];
+            
+            let div = document.createElement("div");
+            div.className = "cell";
+            div.style.left = (gx * CELL_W) + "px";
+            div.style.top = (gy * CELL_H) + "px";
+            div.style.width = CELL_W + "px";
+            div.style.height = CELL_H + "px";
+            div.style.backgroundColor = colors[item.room.category] || "#aaa";
+            
+            // display name on the first block
+            if(i === 0) {
+                div.innerText = item.room.name.substring(0,2);
+            }
+            
+            // Border merging logic to simulate unified shape (simplification: just semi-borders)
+            gridEl.appendChild(div);
+        }
+    }
+}
+
+function checkAndSaveTop(score, layout, gen) {
+    // Check if score is substantially distinct and higher to be in top 5
+    if (overlapsInTop(layout)) return; // prevent exact duplicates
+    
+    topLayouts.push({score, layout, gen});
+    topLayouts.sort((a,b) => b.score - a.score);
+    if(topLayouts.length > 5) topLayouts.pop();
+    
+    updateHistoryUI();
+}
+
+function overlapsInTop(layout) {
+    let flat = JSON.stringify(layout.map(l => l.x+','+l.y+','+l.shapeObj.length));
+    for(let t of topLayouts) {
+        if(JSON.stringify(t.layout.map(l => l.x+','+l.y+','+l.shapeObj.length)) === flat) return true;
+    }
+    return false;
+}
+
+function updateHistoryUI() {
+    historyEl.innerHTML = '';
+    topLayouts.forEach((t, i) => {
+        let d = document.createElement("div");
+        d.className = "history-item";
+        d.innerHTML = `🌟 대안 ${i+1} : 점수 ${Math.round(t.score)} <span style="color:#888">(Gen ${t.gen})</span>`;
+        d.onclick = () => {
+            if(isRunning) toggleOptimization(); // pause
+            renderLayout(t.layout);
+            valScore.innerText = Math.round(t.score);
+        };
+        historyEl.appendChild(d);
+    });
+}
+
+function loop(timestamp) {
+    if(!isRunning || !optimizer) return;
+
+    optimizer.step();
+    
+    if(timestamp - optimizer.lastRenderTime > 60) { // ~15 FPS render for speed
+        renderLayout(optimizer.layout);
+        valGen.innerText = optimizer.generation;
+        valTemp.innerText = optimizer.temperature.toFixed(2);
+        valScore.innerText = Math.round(optimizer.score);
+        optimizer.lastRenderTime = timestamp;
+    }
+    
+    animFrame = requestAnimationFrame(loop);
+}
+
+function toggleOptimization() {
+    if(!isRunning) {
+        let pFloor = document.getElementById("floor-select").value;
+        if(!optimizer) {
+            let rooms = processRoomData(pFloor);
+            optimizer = new Galapagos(rooms);
+            topLayouts = [];
+            updateHistoryUI();
+        }
+        isRunning = true;
+        btnToggle.innerText = "⏸️ 일시정지 (Pause)";
+        btnToggle.className = "stop";
+        loop(performance.now());
+    } else {
+        isRunning = false;
+        btnToggle.innerText = "🚀 계속하기 (Resume)";
+        btnToggle.className = "";
+        cancelAnimationFrame(animFrame);
+        // Show BEST layout on pause
+        if(optimizer && optimizer.bestLayout) {
+             renderLayout(optimizer.bestLayout);
+        }
+    }
+}
+
+document.getElementById("floor-select").addEventListener('change', () => {
+    isRunning = false;
+    cancelAnimationFrame(animFrame);
+    btnToggle.innerText = "🚀 최적화 시작 (Start)";
+    btnToggle.className = "";
+    optimizer = null; // reset
+    gridEl.innerHTML = '';
+    initGridUI();
+});
+
+// Init
+window.addEventListener('load', () => {
+    if(Object.keys(dbData).length > 0) initGridUI();
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Haneul 5 MS - Site Context Layout Simulator</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Noto+Sans+KR:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg: #1a1a1a; --sidebar: rgba(25, 25, 25, 0.95); --accent: #38bdf8; }
+        body { margin: 0; background: var(--bg); color: white; font-family: 'Outfit', sans-serif; overflow: hidden; display: flex; }
+        #sidebar { width: 340px; padding: 30px; background: var(--sidebar); border-right: 1px solid rgba(255,255,255,0.1); height: 100vh; box-sizing: border-box; z-index: 10; overflow-y: auto; }
+        #viewport { flex-grow: 1; position: relative; display: flex; justify-content: center; align-items: center; background: #242424; }
+        h1 { font-size: 1.6rem; margin-top: 0; color: var(--accent); }
+        .info-card { background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 15px; font-size: 0.85rem; border: 1px solid rgba(255,255,255,0.1); }
+        svg { background: #333; box-shadow: 0 0 50px rgba(0,0,0,0.5); }
+        .node-rect { stroke-width: 0.5; stroke: rgba(0,0,0,0.3); opacity: 0.9; cursor: move; }
+        .site-boundary { fill: #3a4a3a; stroke: #ff4444; stroke-width: 3; stroke-dasharray: 5,5; }
+        .env-road { fill: #444; }
+        .env-apartment { fill: #555; stroke: #777; }
+        .env-park { fill: #2d5a27; }
+        .env-text { fill: rgba(255,255,255,0.5); font-size: 14px; font-weight: 600; text-anchor: middle; pointer-events: none; }
+        .node-label { font-size: 7px; fill: white; pointer-events: none; text-anchor: middle; font-family: 'Noto Sans KR'; }
+        .btn { background: var(--accent); color: #000; border: none; padding: 12px; border-radius: 8px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <div class="info-card" id="stats-info" style="border: 2px solid var(--accent); line-height: 1.5;">
+            건폐율/연면적 계산 중...
+        </div>
+        <div class="info-card">
+            <strong>조작 가이드</strong><br>
+            • <strong>드래그</strong>: 위치 이동 및 고정<br>
+            • <strong>클릭</strong>: 층수 변경 (연면적 증가) / 운동장 회전<br>
+            • <strong>흰색 원 드래그</strong>: 건축면적(Footprint) 조절<br>
+            • <strong>좌측 상단 (x)</strong>: 매스 삭제
+        </div>
+        <button class="btn" style="background: #ef4444; color: white;" onclick="resetSimulation()">전체 초기화 (Reset All)</button>
+        
+        <div style="margin-top: 20px;">
+            <strong style="color: var(--accent); display: block; margin-bottom: 5px;">전략 대안 자동배치</strong>
+            <div style="display: flex; gap: 5px;">
+                <button class="btn" style="flex:1; margin-top: 0; background: #333; font-size: 11px; padding: 8px 0;" onclick="applyAlternative(1)">일자형</button>
+                <button class="btn" style="flex:1; margin-top: 0; background: #333; font-size: 11px; padding: 8px 0;" onclick="applyAlternative(2)">L자형</button>
+                <button class="btn" style="flex:1; margin-top: 0; background: #333; font-size: 11px; padding: 8px 0;" onclick="applyAlternative(3)">중정형</button>
+            </div>
+        </div>
+        <div style="margin-top: 30px; font-size: 0.8rem; line-height: 1.6;">
+            <strong style="color: var(--accent); display: block; margin-bottom: 10px;">실(Zone) 목록 - 클릭하여 추가</strong>
+            <div class="legend-btn" style="color: #38bdf8; cursor: pointer; padding: 5px; border: 1px solid rgba(56, 189, 248, 0.3); margin-bottom: 5px; border-radius: 4px;" onclick="addMass(0)">■ 학습전문 ZONE (교실/실습)</div>
+            <div class="legend-btn" style="color: #f472b6; cursor: pointer; padding: 5px; border: 1px solid rgba(244, 114, 182, 0.3); margin-bottom: 5px; border-radius: 4px;" onclick="addMass(1)">■ 융복합/커뮤니티 ZONE (허브)</div>
+            <div class="legend-btn" style="color: #fbbf24; cursor: pointer; padding: 5px; border: 1px solid rgba(251, 191, 36, 0.3); margin-bottom: 5px; border-radius: 4px;" onclick="addMass(2)">■ 공용/체육 ZONE (강당/식당)</div>
+            <div class="legend-btn" style="color: #94a3b8; cursor: pointer; padding: 5px; border: 1px solid rgba(148, 163, 184, 0.3); margin-bottom: 5px; border-radius: 4px;" onclick="addMass(3)">■ 관리/행정 ZONE (교무/행정)</div>
+            <div class="legend-btn" style="color: #4ade80; cursor: pointer; padding: 5px; border: 1px solid rgba(74, 222, 128, 0.3); margin-bottom: 5px; border-radius: 4px;" onclick="addMass(4)">■ 외부/운동장 (실외공간)</div>
+        </div>
+    </div>
+    <div id="viewport">
+        <svg id="canvas"></svg>
+    </div>
+
+<script>
+// 1. 데이터 로드 및 초기화
+const initialData = [
+    { cat: "학습/교과 ZONE", name: "학습전문공간", area: 3617, minArea: 3617, color: "#38bdf8", ratio: 1.1, fixed: false },
+    { cat: "융복합/커뮤니티 ZONE", name: "창의융합공간", area: 1682, minArea: 1682, color: "#f472b6", ratio: 1.1, fixed: false },
+    { cat: "공용/체육 ZONE", name: "대규모공간", area: 2146, minArea: 2146, color: "#fbbf24", ratio: 1.1, fixed: false },
+    { cat: "관리/행정 ZONE", name: "교무/행정지원", area: 1095, minArea: 1095, color: "#94a3b8", ratio: 1.1, fixed: false },
+    { cat: "외부/운동장", name: "실외 운동장", area: 4000, minArea: 4000, color: "#4ade80", ratio: 0.7, fixed: true }
+];
+
+let nodes = [];
+
+function resetSimulation() {
+    nodes = JSON.parse(JSON.stringify(initialData)).map((d, i) => {
+        const node = { ...d, id: "root_" + i, 
+            floors: 1, // 초기 1층
+            x: margin + (siteW_m * SCALE) / 2 + (i-2)*100, 
+            y: margin + (siteH_m * SCALE) / 2 + (i-2)*50 
+        };
+        updateNodeSizeFromRatio(node);
+        return node;
+    });
+    simulation.nodes(nodes);
+    render();
+    updateBCR();
+    simulation.alpha(1).restart();
+}
+
+// 2. 공간 스케일 및 설정
+const SCALE = 5;
+const siteW_m = 136.4; 
+const siteH_m = 124; 
+const margin = 80;
+const canvasW = siteW_m * SCALE + margin * 2;
+const canvasH = siteH_m * SCALE + margin * 2;
+
+const svg = d3.select("#canvas").attr("width", canvasW).attr("height", canvasH);
+
+// 3. 환경(Context) 모델링
+svg.append("rect").attr("x", 0).attr("y", canvasH - margin + 20).attr("width", canvasW).attr("height", 80).attr("class", "env-road");
+svg.append("text").attr("x", canvasW/2).attr("y", canvasH - 25).attr("class", "env-text").text(`MAIN ROAD (대로 ${siteW_m}m)`);
+svg.append("rect").attr("x", 0).attr("y", 0).attr("width", 80).attr("height", canvasH - margin).attr("class", "env-apartment");
+svg.append("text").attr("x", 40).attr("y", canvasH/2).attr("class", "env-text").attr("transform", `rotate(-90 40 ${canvasH/2})`).text("APARTMENT (서측)");
+svg.append("rect").attr("x", 0).attr("y", 0).attr("width", canvasW).attr("height", 85).attr("class", "env-apartment");
+svg.append("text").attr("x", canvasW/2).attr("y", 40).attr("class", "env-text").text("APARTMENT (북측)");
+svg.append("rect").attr("x", canvasW - 80).attr("y", 85).attr("width", 80).attr("height", canvasH - 185).attr("class", "env-park");
+svg.append("text").attr("x", canvasW - 40).attr("y", (canvasH+85)/2).attr("class", "env-text").attr("transform", `rotate(90 ${canvasW-40} ${(canvasH+85)/2})`).text("PARK (동측)");
+
+svg.append("rect").attr("x", margin).attr("y", margin).attr("width", siteW_m * SCALE).attr("height", siteH_m * SCALE).attr("class", "site-boundary");
+svg.append("text").attr("x", margin + 10).attr("y", margin - 15).attr("fill", "#ff4444").attr("font-size", "14px").attr("font-weight", "bold").text(`${siteW_m}m`);
+svg.append("text").attr("x", margin - 45).attr("y", margin + 20).attr("fill", "#ff4444").attr("font-size", "14px").attr("font-weight", "bold").attr("transform", `rotate(-90 ${margin-45} ${margin+20})`).text(`${siteH_m}m`);
+
+// 4. 시나리오 및 기능 엔진
+function updateNodeSizeFromRatio(d) {
+    // 초기 생성 시에만 권장 면적 기준으로 크기 설정
+    const initialFootprint = d.area / (d.floors || 1);
+    d.width = Math.sqrt((initialFootprint * SCALE * SCALE) / d.ratio);
+    d.height = d.width * d.ratio;
+}
+
+const TARGET_TOTAL_AREA = 8540; // 지침상 총 연면적(운동장 제외)
+
+function updateStats() {
+    const siteArea = siteW_m * siteH_m;
+    let groundCoverage = 0;
+    let totalFloorArea = 0;
+    
+    nodes.forEach(n => {
+        const footprint = (n.width * n.height) / (SCALE * SCALE);
+        if (!n.name.includes("운동장")) {
+            groundCoverage += footprint;
+            totalFloorArea += footprint * (n.floors || 1);
+        }
+    });
+
+    const bcr = (groundCoverage / siteArea) * 100;
+    const statsBox = d3.select("#stats-info");
+    if(!statsBox.empty()) {
+        statsBox.html(`
+            건폐율: <b style="color:${bcr > 30 ? '#ff4444' : '#4ade80'}">${bcr.toFixed(1)}%</b> / 30%<br>
+            총 연면적: <b style="color:${totalFloorArea < TARGET_TOTAL_AREA ? '#fbbf24' : '#4ade80'}">${Math.round(totalFloorArea)}㎡</b> / ${TARGET_TOTAL_AREA}㎡
+        `);
+    }
+}
+
+function addMass(index) {
+    const template = initialData[index];
+    const newNode = JSON.parse(JSON.stringify(template));
+    newNode.id = "mass_" + Date.now() + "_" + Math.floor(Math.random()*1000);
+    newNode.floors = 1;
+    updateNodeSizeFromRatio(newNode);
+    newNode.x = margin + (siteW_m * SCALE) / 2;
+    newNode.y = margin + (siteH_m * SCALE) / 2;
+    newNode.fx = null; newNode.fy = null;
+    nodes.push(newNode);
+    simulation.nodes(nodes);
+    render();
+    updateStats();
+    simulation.alpha(1).restart();
+}
+
+const simulation = d3.forceSimulation(nodes)
+    .force("charge", d3.forceManyBody().strength(-5)) // 반발력 최소화하여 튀어나감 방지
+    .force("collision", d3.forceCollide().radius(d => Math.max(d.width, d.height)/2 + 5))
+    .force("boundary", alpha => { // 사이트 내부 강제 구속력 추가
+        nodes.forEach(d => {
+            const pad = 10;
+            const left = margin + d.width/2 + pad;
+            const right = margin + siteW_m * SCALE - d.width/2 - pad;
+            const top = margin + d.height/2 + pad;
+            const bottom = margin + siteH_m * SCALE - d.height/2 - pad;
+            
+            if (d.x < left) d.vx += (left - d.x) * alpha;
+            if (d.x > right) d.vx += (right - d.x) * alpha;
+            if (d.y < top) d.vy += (top - d.y) * alpha;
+            if (d.y > bottom) d.vy += (bottom - d.y) * alpha;
+        });
+    })
+    .velocityDecay(0.8)
+    .on("tick", () => { ticked(); updateStats(); });
+
+let nodeGroup = svg.append("g").selectAll(".node-group");
+
+function render() {
+    nodeGroup = nodeGroup.data(nodes, d => d.id);
+    nodeGroup.exit().transition().duration(200).style("opacity", 0).remove();
+
+    const enter = nodeGroup.enter().append("g")
+        .attr("class", "node-group")
+        .attr("transform", d => `translate(${d.x - (d.width||0)/2},${d.y - (d.height||0)/2})`)
+        .call(d3.drag()
+            .on("start", dragstarted)
+            .on("drag", dragged)
+            .on("end", dragended))
+        .on("click", function(event, d) {
+            if (event.defaultPrevented) return;
+            if (!d.name.includes("운동장")) {
+                // 층수만 올리고 크기는 유지
+                d.floors = (d.floors || 1) >= 5 ? 1 : (d.floors || 1) + 1;
+            } else {
+                const t = d.width; d.width = d.height; d.height = t; d.ratio = d.height/d.width;
+            }
+            updateNodeView(d3.select(this));
+            updateStats();
+            simulation.alpha(0.01).restart();
+        });
+
+    enter.append("rect").attr("class", "node-rect").attr("rx", 10);
+    enter.append("text").attr("class", "node-label name-label").attr("style", "font-weight: bold; font-size: 24px; pointer-events: none;");
+    enter.append("text").attr("class", "node-label area-label").attr("style", "opacity: 0.9; font-size: 18px; pointer-events: none;");
+    enter.append("text").attr("class", "node-label floor-label").attr("style", "opacity: 0.9; font-size: 16px; fill: #fff; pointer-events: none;");
+    enter.append("text").attr("class", "node-label dim-label").attr("style", "opacity: 0.8; font-size: 14px; pointer-events: none;");
+
+    // 삭제 버튼 (x)
+    enter.append("circle")
+        .attr("r", 15).attr("fill", "#ff4444").attr("stroke", "#fff").attr("class", "del-btn").attr("style", "cursor: pointer;")
+        .on("click", function(event, d) {
+            event.stopPropagation();
+            if(nodes.length <= 1) return alert("최소 한 개의 매스는 남아야 합니다.");
+            nodes = nodes.filter(n => n.id !== d.id);
+            render(); simulation.nodes(nodes); simulation.alpha(0.3).restart();
+            updateStats();
+        });
+    enter.append("text").text("x").attr("class", "del-icon").attr("pointer-events", "none").attr("text-anchor", "middle").attr("dy", 5).attr("fill", "white");
+
+    // 리사이즈 핸들
+    enter.filter(d => !d.fixed).append("circle")
+        .attr("r", 12).attr("fill", "white").attr("stroke", "black").attr("class", "resize-handle")
+        .call(d3.drag()
+            .on("start", (event) => event.sourceEvent.stopPropagation())
+            .on("drag", function(event, d) {
+                const [mx, my] = d3.pointer(event, this.parentNode);
+                const newW = Math.max(40, mx);
+                const newH = Math.max(40, my);
+                const newFootprint = (newW * newH) / (SCALE * SCALE);
+                
+                // 건축면적(Footprint) 조절, 면적(Area)은 Footprint * Floors로 자동 계산
+                d.width = newW;
+                d.height = newH;
+                d.area = newFootprint * (d.floors || 1); 
+                
+                updateNodeView(d3.select(this.parentNode));
+                updateStats();
+                simulation.alpha(0.01).restart();
+            }));
+
+    nodeGroup = enter.merge(nodeGroup);
+    nodeGroup.selectAll(".node-rect").attr("fill", d => d.color);
+    nodeGroup.each(function() { updateNodeView(d3.select(this)); });
+}
+
+function updateNodeView(selection) {
+    const d = selection.datum();
+    const footprint = (d.width * d.height) / (SCALE * SCALE);
+    selection.select(".node-rect").attr("width", d.width).attr("height", d.height);
+    selection.select(".name-label").attr("dx", d.width/2).attr("dy", d.height/2 - 25).text(d.name);
+    selection.select(".area-label").attr("dx", d.width/2).attr("dy", d.height/2).text(`연면적: ${Math.round(footprint * (d.floors || 1))}㎡`);
+    selection.select(".floor-label").attr("dx", d.width/2).attr("dy", d.height/2 + 20).text(d.name.includes("운동장") ? "" : `지상 ${d.floors || 1}층 (건축면적: ${Math.round(footprint)}㎡)`);
+    selection.select(".dim-label").attr("dx", d.width/2).attr("dy", d.height/2 + 45).text(`${Math.round(d.width/SCALE)}m x ${Math.round(d.height/SCALE)}m`);
+    selection.select(".resize-handle").attr("cx", d.width).attr("cy", d.height);
+    selection.select(".del-btn").attr("cx", 0).attr("cy", 0);
+    selection.select(".del-icon").attr("x", 0).attr("y", 0);
+}
+
+function ticked() {
+    nodeGroup.attr("transform", d => `translate(${d.x - d.width/2},${d.y - d.height/2})`);
+}
+
+function applyAlternative(type) {
+    nodes = JSON.parse(JSON.stringify(initialData)).map((d, i) => ({ ...d, id: "alt_" + i }));
+    const cx = margin + (siteW_m * SCALE) / 2;
+    const cy = margin + (siteH_m * SCALE) / 2;
+    
+    if(type === 1) { // Alt 1: Linear 정남향 배치
+        nodes.forEach(n => {
+            if(n.name.includes("운동장")) { n.fx = cx; n.fy = cy + 180; n.ratio = 0.5; }
+            else if(n.name.includes("학습")) { n.fx = cx - 120; n.fy = cy - 120; n.ratio = 2.0; }
+            else if(n.name.includes("융복합")) { n.fx = cx + 80; n.fy = cy - 120; n.ratio = 1.0; }
+            else if(n.name.includes("대규모")) { n.fx = cx + 220; n.fy = cy - 30; n.ratio = 2.0; }
+            else { n.fx = cx - 250; n.fy = cy - 180; n.ratio = 1.0; }
+            updateNodeSizeFromRatio(n);
+        });
+    } else if(type === 2) { // Alt 2: L자형 클러스터
+        nodes.forEach(n => {
+            if(n.name.includes("운동장")) { n.fx = cx + 180; n.fy = cy + 100; n.ratio = 1.0; }
+            else if(n.name.includes("학습")) { n.fx = cx - 180; n.fy = cy - 100; n.ratio = 0.6; }
+            else if(n.name.includes("융복합")) { n.fx = cx - 180; n.fy = cy + 120; n.ratio = 1.2; }
+            else if(n.name.includes("대규모")) { n.fx = cx + 80; n.fy = cy - 180; n.ratio = 2.5; }
+            else { n.fx = cx - 180; n.fy = cy - 220; n.ratio = 0.8; }
+            updateNodeSizeFromRatio(n);
+        });
+    } else { // Alt 3: Courtyard (ㄷ/ㅁ자 중정형)
+        nodes.forEach(n => {
+            if(n.name.includes("운동장")) { n.fx = cx - 220; n.fy = cy; n.ratio = 1.6; }
+            else if(n.name.includes("학습")) { n.fx = cx + 120; n.fy = cy - 180; n.ratio = 3.0; }
+            else if(n.name.includes("융복합")) { n.fx = cx + 280; n.fy = cy; n.ratio = 0.3; }
+            else if(n.name.includes("대규모")) { n.fx = cx + 120; n.fy = cy + 180; n.ratio = 3.0; }
+            else { n.fx = cx + 120; n.fy = cy; n.ratio = 1.0; }
+            updateNodeSizeFromRatio(n);
+        });
+    }
+    simulation.nodes(nodes); render(); simulation.alpha(1).restart();
+}
+
+resetSimulation();
+
+function dragstarted(event) {
+    if (!event.active) simulation.alphaTarget(0.1).restart();
+    event.subject.fx = event.subject.x;
+    event.subject.fy = event.subject.y;
+}
+function dragged(event) { event.subject.fx = event.x; event.subject.fy = event.y; }
+function dragended(event) {
+    if (!event.active) simulation.alphaTarget(0);
+    event.subject.fx = event.x;
+    event.subject.fy = event.y;
+}
+</script>
+</body>
+</html>

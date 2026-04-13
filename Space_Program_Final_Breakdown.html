@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Incheon Haneul 5 MS - Unit-based Space Program</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+KR:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --academic: #e0f2f1; --academic-dark: #00897b;
+            --practical: #ede7f6; --practical-dark: #5e35b1;
+            --annex: #fff3e0; --annex-dark: #ef6c00;
+            --hub: #f1f8e9; --hub-dark: #558b2f;
+            --support-tea: #fce4ec; --support-tea-dark: #d81b60;
+            --support-stu: #e3f2fd; --support-stu-dark: #1e88e5;
+            --admin: #fafafa; --admin-dark: #757575;
+        }
+        body { font-family: 'Outfit', 'Noto Sans KR', sans-serif; background: #f8fafc; padding: 60px; color: #1e293b; margin: 0; }
+        .header { margin-bottom: 60px; border-left: 14px solid #0f172a; padding-left: 30px; }
+        h1 { font-size: 3rem; font-weight: 800; margin: 0; color: #0f172a; letter-spacing: -2.5px; }
+        .subtitle { font-size: 1.25rem; color: #64748b; margin-top: 12px; font-weight: 500; }
+        
+        .dashboard { display: grid; grid-template-columns: repeat(auto-fill, minmax(550px, 1fr)); gap: 50px; }
+        .category-group { background: white; padding: 35px; border-radius: 35px; box-shadow: 0 30px 60px rgba(15, 23, 42, 0.05); border: 1px solid rgba(15, 23, 42, 0.05); }
+        .category-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 30px; border-bottom: 5px solid; padding-bottom: 15px; }
+        .category-title { font-size: 1.6rem; font-weight: 800; }
+        .category-total { font-size: 1.1rem; font-weight: 700; background: #f1f5f9; padding: 6px 18px; border-radius: 25px; color: #334155; }
+        
+        .rooms-grid { display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start; }
+        .room-unit { 
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; border-radius: 10px; border: 1px solid rgba(0,0,0,0.06);
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); cursor: help;
+            box-sizing: border-box; overflow: hidden; position: relative;
+        }
+        .room-unit:hover { transform: scale(1.15) rotate(2deg); z-index: 50; box-shadow: 0 15px 30px rgba(0,0,0,0.1); border-color: rgba(0,0,0,0.15); }
+        .room-name { font-size: 0.7rem; font-weight: 800; color: #0f172a; line-height: 1.1; margin-bottom: 2px; padding: 0 5px; word-break: keep-all; }
+        .room-area { font-size: 0.6rem; font-weight: 600; opacity: 0.5; }
+
+        .big-blocks { margin-top: 60px; padding: 50px; background: #0f172a; border-radius: 40px; color: white; display: flex; flex-wrap: wrap; gap: 40px; justify-content: center; align-items: flex-end; }
+        .block-site { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; border-radius: 25px; transition: transform 0.3s; }
+        .block-site:hover { transform: translateY(-15px); }
+        .block-name { font-weight: 800; margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Unit-Breakdown Dashboard</h1>
+        <div class="subtitle">인천 하늘5중학교 신축공사 - 개별 실(Unit) 단위 소요 면적 데이터 시각화</div>
+    </div>
+
+    <div class="dashboard">
+        <!-- 교과교실(이론) -->
+        <div class="category-group">
+            <div class="category-header" style="border-color: var(--academic-dark); color: var(--academic-dark);">
+                <span class="category-title">교과교실(이론)</span>
+                <span class="category-total">2,618.3㎡</span>
+            </div>
+            <div class="rooms-grid">
+                <!-- 8 Social, 7 Korean, 6 Math, 5 English, 2 Science, 2 Information, 2 Selection, 2 창체, 2 다목적, 1 기술가정, 1 예술, 1 특수 -->
+                <script>
+                    const academic = [
+                        {n: '사회/도덕', c: 8, a: 66.36}, {n: '국어', c: 7, a: 66.36}, {n: '교과', c: 6, a: 66.36},
+                        {n: '영어', c: 5, a: 66.36}, {n: '과학', c: 2, a: 66.36}, {n: '정보', c: 2, a: 66.36},
+                        {n: '선택', c: 2, a: 66.36}, {n: '창체', c: 2, a: 66.36}, {n: '다목적(중)', c: 2, a: 66.36},
+                        {n: '기술가정', c: 1, a: 66.36}, {n: '예술', c: 1, a: 66.36}, {n: '특수학급', c: 1, a: 66.36}
+                    ];
+                    academic.forEach(r => {
+                        const side = Math.sqrt(r.a) * 7.5;
+                        for(let i=0; i<r.c; i++) {
+                            document.write(`<div class="room-unit" style="background: var(--academic); border-left: 4px solid var(--academic-dark); width: ${side}px; height: ${side}px;">
+                                <span class="room-name">${r.n}</span><span class="room-area">${r.a}</span>
+                            </div>`);
+                        }
+                    });
+                </script>
+            </div>
+        </div>
+
+        <!-- 교과교실(실습) -->
+        <div class="category-group">
+            <div class="category-header" style="border-color: var(--practical-dark); color: var(--practical-dark);">
+                <span class="category-title">교과교실(실습)</span>
+                <span class="category-total">1,555.7㎡</span>
+            </div>
+            <div class="rooms-grid">
+                <script>
+                    const practical = [
+                        {n: '과학실습', c: 3, a: 132.72}, {n: '기정실습', c: 2, a: 132.72},
+                        {n: '음악실', c: 2, a: 132.72}, {n: '미술실', c: 1, a: 132.72},
+                        {n: '정보실습', c: 1, a: 99.54}, {n: '정보이론', c: 1, a: 99.54}, {n: '다목적(대)', c: 1, a: 99.54}
+                    ];
+                    practical.forEach(r => {
+                        const side = Math.sqrt(r.a) * 7.5;
+                        for(let i=0; i<r.c; i++) {
+                            document.write(`<div class="room-unit" style="background: var(--practical); border-left: 4px solid var(--practical-dark); width: ${side}px; height: ${side}px;">
+                                <span class="room-name">${r.n}</span><span class="room-area">${r.a}</span>
+                            </div>`);
+                        }
+                    });
+                </script>
+            </div>
+        </div>
+
+        <!-- 융복합/허브 -->
+        <div class="category-group">
+            <div class="category-header" style="border-color: var(--hub-dark); color: var(--hub-dark);">
+                <span class="category-title">융복합 및 부속공간</span>
+                <span class="category-total">1,581.7㎡</span>
+            </div>
+            <div class="rooms-grid">
+                <script>
+                    const hub = [
+                        {n: '포켓허브', c: 13, a: 33.18}, {n: '동아리', c: 5, a: 33.18},
+                        {n: '러닝허브', c: 1, a: 456.3}, {n: '도서/열람', c: 1, a: 244},
+                        {n: '홈베이스', c: 1, a: 152.1}, {n: '시청각', c: 1, a: 132.72}, {n: '하이브리드', c: 1, a: 99.54}
+                    ];
+                    hub.forEach(r => {
+                        const side = Math.sqrt(r.a) * 7.5;
+                        for(let i=0; i<r.c; i++) {
+                            document.write(`<div class="room-unit" style="background: var(--hub); border-left: 4px solid var(--hub-dark); width: ${side}px; height: ${side}px;">
+                                <span class="room-name">${r.n}</span><span class="room-area">${r.a}</span>
+                            </div>`);
+                        }
+                    });
+                </script>
+            </div>
+        </div>
+
+        <!-- 지원시설 -->
+        <div class="category-group">
+            <div class="category-header" style="border-color: var(--support-stu-dark); color: var(--support-stu-dark);">
+                <span class="category-title">학생/교사 지원시설</span>
+                <span class="category-total">2,563.8㎡</span>
+            </div>
+            <div class="rooms-grid">
+                <script>
+                    const support = [
+                        {n: '식당', c: 1, a: 608.4}, {n: '강당', c: 1, a: 967}, {n: '조리실', c: 1, a: 338},
+                        {n: '학년교사', c: 3, a: 66.36}, {n: '교사연구', c: 1, a: 165.9}, {n: '교무센터', c: 1, a: 132.72},
+                        {n: '보건실', c: 1, a: 66.36}, {n: '상담실', c: 1, a: 66.36}, {n: '자치실', c: 1, a: 33.18}
+                    ];
+                    support.forEach(r => {
+                        const side = Math.sqrt(r.a) * 7.5;
+                        for(let i=0; i<r.c; i++) {
+                            document.write(`<div class="room-unit" style="background: var(--support-stu); border-left: 4px solid var(--support-stu-dark); width: ${side}px; height: ${side}px;">
+                                <span class="room-name">${r.n}</span><span class="room-area">${r.a}</span>
+                            </div>`);
+                        }
+                    });
+                </script>
+            </div>
+        </div>
+    </div>
+
+    <div class="big-blocks">
+        <div class="block-site" style="width: 320px; height: 180px; background: #2e7d32; border: 4px solid #4ade80;">
+            <span class="block-name" style="font-size: 1.8rem;">운동장</span>
+            <span style="opacity: 0.8;">3,230.8㎡</span>
+        </div>
+        <div class="block-site" style="width: 140px; height: 100px; background: #33691e; border: 3px solid #8bc34a;">
+            <span class="block-name" style="font-size: 1.2rem;">소운동장</span>
+            <span style="opacity: 0.8;">544.3㎡</span>
+        </div>
+        <div class="block-site" style="width: 280px; height: 150px; background: #01579b; border: 4px solid #03a9f4;">
+            <span class="block-name" style="font-size: 1.5rem;">지하주차장</span>
+            <span style="opacity: 0.8;">2,590.0㎡</span>
+        </div>
+        <div class="block-site" style="width: 450px; height: 280px; background: #374151; border: 5px dashed #94a3b8;">
+            <span class="block-name" style="font-size: 2rem;">공유면적</span>
+            <span style="opacity: 0.8;">(현관, 복도, 화장실 등)</span>
+            <span style="font-size: 1.5rem; font-weight: 700; margin-top: 10px;">5,914.0㎡</span>
+        </div>
+    </div>
+</body>
+</html>

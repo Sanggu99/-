@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Haneul 5 MS - Space Syntax Graph</title>
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Noto+Sans+KR:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --accent-primary: #38bdf8;
+            --accent-secondary: #818cf8;
+            --text-main: #f8fafc;
+            --text-dim: #94a3b8;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Outfit', 'Noto Sans KR', sans-serif;
+            overflow: hidden;
+        }
+
+        #app-container {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at 50% 50%, #1e293b 0%, #0f172a 100%);
+        }
+
+        header {
+            padding: 20px 40px;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 100;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 600;
+            background: linear-gradient(to right, var(--accent-primary), var(--accent-secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .legend {
+            display: flex;
+            gap: 20px;
+            font-size: 0.85rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        #mynetwork {
+            flex-grow: 1;
+            width: 100%;
+            height: 100%;
+        }
+
+        .sidebar {
+            position: absolute;
+            right: 20px;
+            top: 100px;
+            width: 300px;
+            background: var(--card-bg);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            z-index: 50;
+        }
+
+        .sidebar h2 {
+            font-size: 1.1rem;
+            margin-top: 0;
+            color: var(--accent-primary);
+        }
+
+        .sidebar p {
+            font-size: 0.9rem;
+            line-height: 1.6;
+            color: var(--text-dim);
+        }
+
+        .footer {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.8rem;
+            color: var(--text-dim);
+            background: rgba(15, 23, 42, 0.5);
+            padding: 8px 16px;
+            border-radius: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app-container">
+        <header>
+            <h1>Haneul 5 Middle School - Space Syntax Navigator</h1>
+            <div class="legend">
+                <div class="legend-item"><span class="dot" style="background: #f472b6;"></span> Core (L1)</div>
+                <div class="legend-item"><span class="dot" style="background: #fbbf24;"></span> Transition (L2)</div>
+                <div class="legend-item"><span class="dot" style="background: #34d399;"></span> Cluster (L3)</div>
+                <div class="legend-item"><span class="dot" style="background: #94a3b8;"></span> Individual (L4)</div>
+            </div>
+        </header>
+
+        <div id="mynetwork"></div>
+
+        <div class="sidebar">
+            <h2>Space Syntax Analysis</h2>
+            <p><strong>Integration (통합도)</strong>: 중앙 하브(Central Hub)가 네트워크의 정점에 위치하며 모든 구역의 접근성을 제어합니다.</p>
+            <p><strong>Connectivity (연결도)</strong>: 공용공간과 러닝허브가 다중 연결 노드로 작용하여 공간 이동의 효율성을 극대화합니다.</p>
+            <p><strong>Step Depth</strong>: 모든 교실에서 코어 구역까지 최대 2단계 이동 내에서 접근 가능한 위계적 구조를 시각화합니다.</p>
+        </div>
+
+        <div class="footer">마우스 휠로 확대/축소, 노드를 드래그하여 배치를 변경할 수 있습니다.</div>
+    </div>
+
+    <script type="text/javascript">
+        // Node & Edge Data Construction
+        const nodes = new vis.DataSet([
+            // L1 Core
+            { id: 1, label: '중앙허브', group: 'core', title: 'Global Integrator', size: 40 },
+            { id: 2, label: '메인 로비', group: 'core', title: 'Gatekeeper', size: 35 },
+
+            // L2 Transition
+            { id: 10, label: '공용공간(복도/계단)', group: 'transition', title: 'Multi-linked Throughflow', shape: 'diamond' },
+            { id: 11, label: '러닝허브(1학년)', group: 'transition', title: 'Grade 1 Hub' },
+            { id: 12, label: '러닝허브(2학년)', group: 'transition', title: 'Grade 2 Hub' },
+            { id: 13, label: '러닝허브(3학년)', group: 'transition', title: 'Grade 3 Hub' },
+            { id: 14, label: '홈베이스', group: 'transition' },
+            { id: 15, label: '포켓허브(Alpha)', group: 'transition', size: 15 },
+            { id: 16, label: '포켓허브(Beta)', group: 'transition', size: 15 },
+
+            // L3 Clusters
+            { id: 20, label: '실습존(과학/기술)', group: 'cluster' },
+            { id: 21, label: '실습존(예술/음악)', group: 'cluster' },
+            { id: 22, label: '행정관리존', group: 'cluster' },
+            { id: 23, label: '식당/강당존', group: 'cluster' },
+
+            // L4 Leaf Nodes (Sampling from CSV)
+            { id: 101, label: '일반교실(1-1)', group: 'leaf', size: 10 },
+            { id: 102, label: '일반교실(1-2)', group: 'leaf', size: 10 },
+            { id: 103, label: '일반교실(2-1)', group: 'leaf', size: 10 },
+            { id: 201, label: '과학실험실', group: 'leaf', size: 12 },
+            { id: 202, label: '음악실', group: 'leaf', size: 12 },
+            { id: 301, label: '교장실', group: 'leaf', size: 10 },
+            { id: 302, label: '행정실', group: 'leaf', size: 10 },
+            { id: 401, label: '다목적강당', group: 'leaf', size: 15 },
+            { id: 402, label: '식당', group: 'leaf', size: 15 },
+            { id: 50, label: '외부 진입로', group: 'gate', shape: 'box', color: '#6366f1' }
+        ]);
+
+        const edges = new vis.DataSet([
+            // Core connection
+            { from: 1, to: 2, width: 3, label: 'Visual Link' },
+            { from: 1, to: 11, width: 2 },
+            { from: 1, to: 12, width: 2 },
+            { from: 1, to: 13, width: 2 },
+            { from: 1, to: 14, width: 2 },
+            
+            // Lobby connection
+            { from: 2, to: 50, width: 4, label: 'Entrance' },
+            { from: 2, to: 22, width: 2 },
+            { from: 2, to: 23, width: 2 },
+
+            // Transition connection (Multi-linked)
+            { from: 10, to: 11 }, { from: 10, to: 12 }, { from: 10, to: 13 },
+            { from: 10, to: 20 }, { from: 10, to: 21 },
+            
+            // Cluster to Hub
+            { from: 11, to: 101 }, { from: 11, to: 102 },
+            { from: 12, to: 103 },
+            
+            // Pocket Hub interactions
+            { from: 15, to: 101 }, { from: 15, to: 102 },
+            { from: 15, to: 10 },
+            
+            // Specialized labs
+            { from: 20, to: 201 },
+            { from: 21, to: 202 },
+            
+            // Admin
+            { from: 22, to: 301 }, { from: 22, to: 302 },
+            
+            // Public/Community (Independence)
+            { from: 23, to: 401 }, { from: 23, to: 402 },
+            { from: 23, to: 50, color: '#f472b6', dashes: true, label: 'Indep. Exit' }
+        ]);
+
+        const container = document.getElementById('mynetwork');
+        const data = { nodes: nodes, edges: edges };
+        const options = {
+            nodes: {
+                font: { color: '#ffffff', size: 14, face: 'Outfit' },
+                borderWidth: 2,
+                shadow: true
+            },
+            edges: {
+                color: { color: '#475569', highlight: '#38bdf8', hover: '#38bdf8' },
+                smooth: { type: 'continuous' },
+                arrows: { to: { enabled: false } }
+            },
+            groups: {
+                core: { color: { background: '#f472b6', border: '#db2777' } },
+                transition: { color: { background: '#fbbf24', border: '#d97706' } },
+                cluster: { color: { background: '#34d399', border: '#059669' } },
+                leaf: { color: { background: '#94a3b8', border: '#475569' } }
+            },
+            physics: {
+                forceAtlas2Based: {
+                    gravitationalConstant: -100,
+                    centralGravity: 0.015,
+                    springLength: 150,
+                    springConstant: 0.08
+                },
+                maxVelocity: 50,
+                solver: 'forceAtlas2Based',
+                timestep: 0.35,
+                stabilization: { iterations: 150 }
+            },
+            interaction: { hover: true, tooltipDelay: 200 }
+        };
+
+        const network = new vis.Network(container, data, options);
+    </script>
+</body>
+</html>

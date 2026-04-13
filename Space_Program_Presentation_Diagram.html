@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Incheon Haneul 5 MS - Space Program Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+KR:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --academic-bg: #e0f2f1; --academic-border: #00897b;
+            --practical-bg: #ede7f6; --practical-border: #5e35b1;
+            --annex-bg: #fff3e0; --annex-border: #ef6c00;
+            --hub-bg: #f1f8e9; --hub-border: #558b2f;
+            --support-tea-bg: #fce4ec; --support-tea-border: #d81b60;
+            --support-stu-bg: #e3f2fd; --support-stu-border: #1e88e5;
+            --admin-bg: #fafafa; --admin-border: #757575;
+        }
+        body { font-family: 'Outfit', 'Noto Sans KR', sans-serif; background: #f4f7f9; padding: 60px; color: #333; margin: 0; }
+        .header { margin-bottom: 50px; border-left: 12px solid #1a1a1a; padding-left: 25px; }
+        h1 { font-size: 2.8rem; font-weight: 800; margin: 0; color: #1a1a1a; letter-spacing: -2px; }
+        .subtitle { font-size: 1.2rem; color: #666; margin-top: 10px; }
+        
+        .dashboard { display: grid; grid-template-columns: repeat(auto-fill, minmax(450px, 1fr)); gap: 40px; }
+        .category-group { background: white; padding: 30px; border-radius: 30px; box-shadow: 0 25px 50px rgba(0,0,0,0.04); border: 1px solid rgba(0,0,0,0.05); }
+        .category-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 25px; border-bottom: 4px solid; padding-bottom: 12px; }
+        .category-title { font-size: 1.4rem; font-weight: 800; }
+        .category-total { font-size: 1rem; font-weight: 600; background: rgba(0,0,0,0.05); padding: 5px 15px; border-radius: 20px; }
+        
+        .rooms-grid { display: flex; flex-wrap: wrap; gap: 15px; align-items: flex-start; }
+        .room-box { 
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; border-radius: 15px; border: 1px solid rgba(0,0,0,0.08);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); cursor: pointer;
+            box-sizing: border-box; overflow: hidden; padding: 12px;
+        }
+        .room-box:hover { transform: scale(1.08) translateY(-10px); box-shadow: 0 20px 40px rgba(0,0,0,0.12); z-index: 100; border-color: rgba(0,0,0,0.2); }
+        .room-name { font-size: 0.9rem; font-weight: 700; color: #1a1a1a; letter-spacing: -0.5px; margin-bottom: 5px; }
+        .room-area { font-size: 0.75rem; font-weight: 500; opacity: 0.6; }
+
+        /* Animation */
+        .category-group { animation: fadeInUp 0.6s ease backwards; }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Space Program Analysis</h1>
+        <div class="subtitle">인천 하늘5중학교 신축공사 - 실별 소요 면적 시각화 (Total: 8,870.9㎡)</div>
+    </div>
+
+    <div class="dashboard">
+        <!-- 교과교실(이론) -->
+        <div class="category-group" style="animation-delay: 0.1s">
+            <div class="category-header" style="border-color: var(--academic-border); color: var(--academic-border);">
+                <span class="category-title">교과교실(이론)</span>
+                <span class="category-total">2,588.0㎡ (14.9%)</span>
+            </div>
+            <div class="rooms-grid">
+                <div class="room-box" style="background: var(--academic-bg); border-left: 5px solid var(--academic-border); width: 160px; height: 160px;">
+                    <span class="room-name">사회/도덕교실</span><span class="room-area">530.9㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--academic-bg); border-left: 5px solid var(--academic-border); width: 145px; height: 145px;">
+                    <span class="room-name">국어교실</span><span class="room-area">464.5㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--academic-bg); border-left: 5px solid var(--academic-border); width: 135px; height: 135px;">
+                    <span class="room-name">수학교실</span><span class="room-area">398.2㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--academic-bg); border-left: 5px solid var(--academic-border); width: 125px; height: 125px;">
+                    <span class="room-name">영어교실</span><span class="room-area">331.8㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--academic-bg); border-left: 5px solid var(--academic-border); width: 100px; height: 100px;">
+                    <span class="room-name">과학교실</span><span class="room-area">132.7㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--academic-bg); border-left: 5px solid var(--academic-border); width: 100px; height: 100px;">
+                    <span class="room-name">정보교실</span><span class="room-area">132.7㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--academic-bg); border-left: 5px solid var(--academic-border); width: 100px; height: 100px;">
+                    <span class="room-name">선택교실</span><span class="room-area">132.7㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--academic-bg); border-left: 5px solid var(--academic-border); width: 100px; height: 100px;">
+                    <span class="room-name">창체교실</span><span class="room-area">132.7㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--academic-bg); border-left: 5px solid var(--academic-border); width: 100px; height: 100px;">
+                    <span class="room-name">다목적실(중)</span><span class="room-area">132.7㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--academic-bg); border-left: 5px solid var(--academic-border); width: 85px; height: 85px;">
+                    <span class="room-name">기술가정</span><span class="room-area">66.4㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--academic-bg); border-left: 5px solid var(--academic-border); width: 85px; height: 85px;">
+                    <span class="room-name">예술교실</span><span class="room-area">66.4㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--academic-bg); border-left: 5px solid var(--academic-border); width: 85px; height: 85px;">
+                    <span class="room-name">특수학급</span><span class="room-area">66.4㎡</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 교과교실(실습) -->
+        <div class="category-group" style="animation-delay: 0.2s">
+            <div class="category-header" style="border-color: var(--practical-border); color: var(--practical-border);">
+                <span class="category-title">교과교실(실습)</span>
+                <span class="category-total">1,360.4㎡ (7.8%)</span>
+            </div>
+            <div class="rooms-grid">
+                <div class="room-box" style="background: var(--practical-bg); border-left: 5px solid var(--practical-border); width: 140px; height: 140px;">
+                    <span class="room-name">과학 실험실습</span><span class="room-area">398.2㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--practical-bg); border-left: 5px solid var(--practical-border); width: 120px; height: 120px;">
+                    <span class="room-name">기술가정 실습</span><span class="room-area">265.4㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--practical-bg); border-left: 5px solid var(--practical-border); width: 120px; height: 120px;">
+                    <span class="room-name">음악실</span><span class="room-area">265.4㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--practical-bg); border-left: 5px solid var(--practical-border); width: 100px; height: 100px;">
+                    <span class="room-name">미술실</span><span class="room-area">132.7㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--practical-bg); border-left: 5px solid var(--practical-border); width: 95px; height: 95px;">
+                    <span class="room-name">정보실습실</span><span class="room-area">99.5㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--practical-bg); border-left: 5px solid var(--practical-border); width: 95px; height: 95px;">
+                    <span class="room-name">정보이론(지원)</span><span class="room-area">99.5㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--practical-bg); border-left: 5px solid var(--practical-border); width: 95px; height: 95px;">
+                    <span class="room-name">다목적실(대)</span><span class="room-area">99.5㎡</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 융복합 및 부속공간 -->
+        <div class="category-group" style="animation-delay: 0.3s">
+            <div class="category-header" style="border-color: var(--hub-border); color: var(--hub-border);">
+                <span class="category-title">융복합 및 부속공간</span>
+                <span class="category-total">1,681.9㎡ (9.7%)</span>
+            </div>
+            <div class="rooms-grid">
+                <div class="room-box" style="background: var(--annex-bg); border-left: 5px solid var(--annex-border); width: 160px; height: 120px;">
+                    <span class="room-name">러닝허브 ZONE</span><span class="room-area">456.3㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--annex-bg); border-left: 5px solid var(--annex-border); width: 155px; height: 115px;">
+                    <span class="room-name">포켓허브 ZONE</span><span class="room-area">431.3㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--hub-bg); border-left: 5px solid var(--hub-border); width: 130px; height: 130px;">
+                    <span class="room-name">도서/열람 ZONE</span><span class="room-area">244.0㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--hub-bg); border-left: 5px solid var(--hub-border); width: 110px; height: 110px;">
+                    <span class="room-name">동아리 ZONE</span><span class="room-area">165.9㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--hub-bg); border-left: 5px solid var(--hub-border); width: 110px; height: 110px;">
+                    <span class="room-name">홈베이스 ZONE</span><span class="room-area">152.1㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--hub-bg); border-left: 5px solid var(--hub-border); width: 100px; height: 100px;">
+                    <span class="room-name">시청각 ZONE</span><span class="room-area">132.7㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--annex-bg); border-left: 5px solid var(--annex-border); width: 95px; height: 95px;">
+                    <span class="room-name">하이브리드실</span><span class="room-area">99.5㎡</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 대규모 시설 (강당/식당) -->
+        <div class="category-group" style="animation-delay: 0.4s">
+            <div class="category-header" style="border-color: var(--support-stu-border); color: var(--support-stu-border);">
+                <span class="category-title">대규모 시설 (핵심공간)</span>
+                <span class="category-total">1,913.4㎡ (11.0%)</span>
+            </div>
+            <div class="rooms-grid">
+                <div class="room-box" style="background: var(--support-stu-bg); border-left: 5px solid var(--support-stu-border); width: 220px; height: 220px;">
+                    <span class="room-name" style="font-size: 1.2rem;">다목적강당</span><span class="room-area">967.0㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--support-stu-bg); border-left: 5px solid var(--support-stu-border); width: 180px; height: 180px;">
+                    <span class="room-name" style="font-size: 1.1rem;">식당</span><span class="room-area">608.4㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--support-stu-bg); border-left: 5px solid var(--support-stu-border); width: 140px; height: 140px;">
+                    <span class="room-name">조리실</span><span class="room-area">338.0㎡</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 지원시설 (통합) -->
+        <div class="category-group" style="animation-delay: 0.5s">
+            <div class="category-header" style="border-color: var(--support-stu-border); color: var(--support-stu-border);">
+                <span class="category-title">지원시설 (학생 및 교사)</span>
+                <span class="category-total">796.4㎡ (4.6%)</span>
+            </div>
+            <div class="rooms-grid">
+                <div class="room-box" style="background: var(--support-tea-bg); border-left: 5px solid var(--support-tea-border); width: 110px; height: 110px;">
+                    <span class="room-name">학년교사실</span><span class="room-area">199.1㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--support-tea-bg); border-left: 5px solid var(--support-tea-border); width: 100px; height: 100px;">
+                    <span class="room-name">교사연구실</span><span class="room-area">165.9㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--support-tea-bg); border-left: 5px solid var(--support-tea-border); width: 95px; height: 95px;">
+                    <span class="room-name">교무센터</span><span class="room-area">132.7㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--support-stu-bg); border-left: 5px solid var(--support-stu-border); width: 85px; height: 85px;">
+                    <span class="room-name">보건실</span><span class="room-area">66.4㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--support-stu-bg); border-left: 5px solid var(--support-stu-border); width: 85px; height: 85px;">
+                    <span class="room-name">상담실(Wee)</span><span class="room-area">66.4㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--support-stu-bg); border-left: 5px solid var(--support-stu-border); width: 85px; height: 85px;">
+                    <span class="room-name">교육복지실</span><span class="room-area">66.4㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--support-tea-bg); border-left: 5px solid var(--support-tea-border); width: 85px; height: 85px;">
+                    <span class="room-name">교직원휴게</span><span class="room-area">66.4㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--support-stu-bg); border-left: 5px solid var(--support-stu-border); width: 75px; height: 75px;">
+                    <span class="room-name">학생자치실</span><span class="room-area">33.2㎡</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 관리 및 행정 -->
+        <div class="category-group" style="animation-delay: 0.6s">
+            <div class="category-header" style="border-color: var(--admin-border); color: var(--admin-border);">
+                <span class="category-title">관리/행정 시설</span>
+                <span class="category-total">530.9㎡ (3.1%)</span>
+            </div>
+            <div class="rooms-grid">
+                <div class="room-box" style="background: var(--admin-bg); border-left: 5px solid var(--admin-border); width: 95px; height: 95px;">
+                    <span class="room-name">행정실</span><span class="room-area">99.5㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--admin-bg); border-left: 5px solid var(--admin-border); width: 85px; height: 85px;">
+                    <span class="room-name">교장실</span><span class="room-area">66.4㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--admin-bg); border-left: 5px solid var(--admin-border); width: 85px; height: 85px;">
+                    <span class="room-name">방송실</span><span class="room-area">66.4㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--admin-bg); border-left: 5px solid var(--admin-border); width: 85px; height: 85px;">
+                    <span class="room-name">다목적실</span><span class="room-area">66.4㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--admin-bg); border-left: 5px solid var(--admin-border); width: 75px; height: 75px;">
+                    <span class="room-name">전산실</span><span class="room-area">33.2㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--admin-bg); border-left: 5px solid var(--admin-border); width: 75px; height: 75px;">
+                    <span class="room-name">인쇄실</span><span class="room-area">33.2㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--admin-bg); border-left: 5px solid var(--admin-border); width: 75px; height: 75px;">
+                    <span class="room-name">학부모실</span><span class="room-area">33.2㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--admin-bg); border-left: 5px solid var(--admin-border); width: 75px; height: 75px;">
+                    <span class="room-name">문서보관실</span><span class="room-area">33.2㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--admin-bg); border-left: 5px solid var(--admin-border); width: 75px; height: 75px;">
+                    <span class="room-name">청소원휴게</span><span class="room-area">33.2㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--admin-bg); border-left: 5px solid var(--admin-border); width: 75px; height: 75px;">
+                    <span class="room-name">관리/방호실</span><span class="room-area">33.2㎡</span>
+                </div>
+                <div class="room-box" style="background: var(--admin-bg); border-left: 5px solid var(--admin-border); width: 75px; height: 75px;">
+                    <span class="room-name">지킴이실</span><span class="room-area">33.2㎡</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 외부 및 부대 시설 -->
+        <div class="category-group" style="animation-delay: 0.7s">
+            <div class="category-header" style="border-color: #2e7d32; color: #2e7d32;">
+                <span class="category-title">외부 및 부대 시설</span>
+                <span class="category-total">6,365.1㎡ (36.6%)</span>
+            </div>
+            <div class="rooms-grid">
+                <div class="room-box" style="background: #e1f5fe; border-left: 5px solid #0288d1; width: 280px; height: 160px;">
+                    <span class="room-name" style="font-size: 1.2rem;">지하주차장</span><span class="room-area">2,590.0㎡ (14.9%)</span>
+                </div>
+                <div class="room-box" style="background: #e8f5e9; border-left: 5px solid #2e7d32; width: 300px; height: 188px;">
+                    <span class="room-name" style="font-size: 1.2rem;">운동장</span><span class="room-area">3,230.8㎡</span>
+                </div>
+                <div class="room-box" style="background: #f1f8e9; border-left: 5px solid #689f38; width: 140px; height: 110px;">
+                    <span class="room-name">소운동장</span><span class="room-area">544.3㎡</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 공유 면적 -->
+        <div class="category-group" style="animation-delay: 0.8s">
+            <div class="category-header" style="border-color: #607d8b; color: #607d8b;">
+                <span class="category-title">공유 및 기타 면적</span>
+                <span class="category-total">5,914.0㎡ (34.0%)</span>
+            </div>
+            <div class="rooms-grid">
+                <div class="room-box" style="background: #eceff1; border: 2px dashed #607d8b; width: 400px; height: 260px;">
+                    <span class="room-name" style="font-size: 1.4rem;">공유면적</span>
+                    <span class="room-area">(현관, 복도, 계단, 화장실 등)</span>
+                    <span class="room-area" style="font-weight: 700; margin-top: 10px;">5,914.0㎡</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

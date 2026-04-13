@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Haneul 5 MS - Generative Layout Simulator</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Noto+Sans+KR:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg: #0f172a; --panel: rgba(30, 41, 59, 0.8); --accent: #38bdf8; --border: rgba(255,255,255,0.1); }
+        body { margin: 0; background: var(--bg); color: white; font-family: 'Outfit', sans-serif; overflow: hidden; display: flex; }
+        #sidebar { width: 320px; padding: 25px; background: var(--panel); backdrop-filter: blur(10px); border-right: 1px solid var(--border); z-index: 10; height: 100vh; box-sizing: border-box; }
+        #viewport { flex-grow: 1; position: relative; display: flex; justify-content: center; align-items: center; background: radial-gradient(circle, #1e293b 0%, #0f172a 100%); }
+        h1 { font-size: 1.4rem; margin: 0 0 20px; background: linear-gradient(to right, #38bdf8, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .stat-box { background: rgba(0,0,0,0.2); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid var(--border); }
+        .stat-label { font-size: 0.8rem; color: #94a3b8; }
+        .stat-value { font-size: 1.1rem; font-weight: 600; color: var(--accent); }
+        #site-canvas { border: 2px dashed rgba(255,255,255,0.2); background: rgba(255,255,255,0.03); position: relative; }
+        .node-rect { stroke-width: 1.5; cursor: move; }
+        .link-line { stroke: rgba(255,255,255,0.15); stroke-width: 1; }
+        .node-label { font-size: 9px; fill: white; pointer-events: none; text-anchor: middle; font-family: 'Noto Sans KR'; }
+        .btn { background: var(--accent); color: #0f172a; border: none; padding: 10px 20px; border-radius: 8px; font-weight: 600; cursor: pointer; width: 100%; transition: 0.2s; }
+        .btn:hover { opacity: 0.9; transform: translateY(-2px); }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <h1>Layout Engine v1.0</h1>
+        <div class="stat-box">
+            <div class="stat-label">Site Area (Target)</div>
+            <div class="stat-value">16,940.9 m² (1:1.2)</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Total Program Area</div>
+            <div class="stat-value">~8,870.9 m² (Net)</div>
+        </div>
+        <p style="font-size: 0.85rem; color: #94a3b8; line-height: 1.6;">
+            <strong>인장력 시뮬레이션</strong>: 연결된 공간들은 서로 끌어당기며, 면적 볼륨은 서로를 밀어냅니다. 대지 경계 내에서의 최적 배치를 검토하세요.
+        </p>
+        <button class="btn" onclick="simulation.alpha(1).restart()">Re-Simulate</button>
+        <div style="margin-top: 30px; font-size: 0.75rem; color: #64748b;">
+            • Pink: Central Hub<br>
+            • Blue: Classrooms<br>
+            • Green: Labs<br>
+            • Yellow: Common/Gym
+        </div>
+    </div>
+    <div id="viewport">
+        <svg id="site-canvas"></svg>
+    </div>
+
+<script>
+// 1. 대지 및 스케일 세팅
+const SCALE = 5.5; // 1m = 5.5px
+const siteW_m = 118.8; 
+const siteH_m = 142.6;
+const width = siteW_m * SCALE;
+const height = siteH_m * SCALE;
+
+const svg = d3.select("#site-canvas")
+    .attr("width", width)
+    .attr("height", height);
+
+// 2. 데이터 (CSV 기반 핵심 데이터)
+const nodes = [
+    { id: "Core", name: "중앙허브", area: 244, color: "#f472b6", group: "core" },
+    { id: "Lobby", name: "메인로비", area: 200, color: "#f472b6", group: "core" },
+    { id: "Gym", name: "다목적강당", area: 967, color: "#fbbf24", group: "public" },
+    { id: "Cafe", name: "식당", area: 608, color: "#fbbf24", group: "public" },
+    { id: "G1", name: "1학년존", area: 456, color: "#818cf8", group: "grade" },
+    { id: "G2", name: "2학년존", area: 456, color: "#818cf8", group: "grade" },
+    { id: "G3", name: "3학년존", area: 456, color: "#818cf8", group: "grade" },
+    { id: "Sci", name: "과학실존", area: 398, color: "#34d399", group: "lab" },
+    { id: "Art", name: "예술실존", area: 265, color: "#34d399", group: "lab" },
+    { id: "Admin", name: "교무/행정", area: 300, color: "#94a3b8", group: "admin" }
+];
+
+// 일반교실 샘플링
+for(let i=1; i<=12; i++) {
+    nodes.push({ id: `Class_${i}`, name: i<5?"1학":i<9?"2학":"3학", area: 66, color: "#38bdf8", group: "class" });
+}
+
+// 엣지 세팅 (인장력)
+const links = [
+    { source: "Core", target: "G1" }, { source: "Core", target: "G2" }, { source: "Core", target: "G3" },
+    { source: "Core", target: "Sci" }, { source: "Core", target: "Art" },
+    { source: "Lobby", target: "Core" }, { source: "Lobby", target: "Admin" },
+    { source: "Lobby", target: "Gym" }, { source: "Lobby", target: "Cafe" }
+];
+
+// 교실 연동
+nodes.forEach(n => {
+    if(n.group === "class") {
+        if(n.name.includes("1")) links.push({ source: "G1", target: n.id });
+        if(n.name.includes("2")) links.push({ source: "G2", target: n.id });
+        if(n.name.includes("3")) links.push({ source: "G3", target: n.id });
+    }
+});
+
+// 3. 시뮬레이션 엔진
+const simulation = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).id(d => d.id).distance(50).strength(0.2))
+    .force("charge", d3.forceManyBody().strength(-100))
+    .force("center", d3.forceCenter(width / 2, height / 2))
+    .force("collision", d3.forceCollide().radius(d => Math.sqrt(d.area * SCALE * SCALE)/1.8 + 2))
+    .force("boundary", forceBoundary(0, 0, width, height));
+
+function forceBoundary(x0, y0, x1, y1) {
+    return (alpha) => {
+        for (const d of nodes) {
+            const r = Math.sqrt(d.area * SCALE * SCALE) / 2;
+            if (d.x < x0 + r) d.vx += (x0 + r - d.x) * alpha;
+            if (d.x > x1 - r) d.vx += (x1 - r - d.x) * alpha;
+            if (d.y < y0 + r) d.vy += (y0 + r - d.y) * alpha;
+            if (d.y > y1 - r) d.vy += (y1 - r - d.y) * alpha;
+        }
+    };
+}
+
+// 4. 렌더링
+const link = svg.append("g").selectAll("line").data(links).enter().append("line").attr("class", "link-line");
+
+const node = svg.append("g").selectAll("g").data(nodes).enter().append("g")
+    .call(d3.drag().on("start", dragstarted).on("drag", dragged).on("end", dragended));
+
+node.append("rect")
+    .attr("class", "node-rect")
+    .attr("width", d => Math.sqrt(d.area * SCALE * SCALE))
+    .attr("height", d => Math.sqrt(d.area * SCALE * SCALE))
+    .attr("fill", d => d.color)
+    .attr("rx", 4)
+    .attr("stroke", "rgba(255,255,255,0.3)");
+
+node.append("text")
+    .attr("class", "node-label")
+    .text(d => d.name)
+    .attr("dy", d => Math.sqrt(d.area * SCALE * SCALE)/2 + 4)
+    .attr("dx", d => Math.sqrt(d.area * SCALE * SCALE)/2);
+
+simulation.on("tick", () => {
+    link.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+    node.attr("transform", d => {
+        const r = Math.sqrt(d.area * SCALE * SCALE) / 2;
+        return `translate(${d.x - r},${d.y - r})`;
+    });
+});
+
+function dragstarted(event) { if (!event.active) simulation.alphaTarget(0.3).restart(); event.subject.fx = event.subject.x; event.subject.fy = event.subject.y; }
+function dragged(event) { event.subject.fx = event.x; event.subject.fy = event.y; }
+function dragended(event) { if (!event.active) simulation.alphaTarget(0); event.subject.fx = null; event.subject.fy = null; }
+</script>
+</body>
+</html>

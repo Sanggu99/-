@@ -30,6 +30,7 @@
         .cell-anchor { border: 2px solid #000 !important; z-index: 2; }
         .cell-bg { position: absolute; border: 1px solid rgba(255,255,255,0.05); box-sizing: border-box; cursor: crosshair; background: #1a202c; }
         .cell-bg.masked { background: #22c55e33; border: 1px solid #22c55e88; }
+        .cell-bg.corridor { background: #1565c099; border: 1px solid #42a5f5; }
         
         #history { display: flex; flex-direction: column; gap: 6px; }
         .history-item { background: #252525; padding: 8px 12px; cursor: pointer; font-size: 11px; border-radius: 6px; border: 1px solid #333; display:flex; justify-content: space-between; align-items: center; }
@@ -56,13 +57,15 @@
     <div class="panel">
         <label class="label-sm">건물 바운더리 마스크:</label>
         <div style="display: flex; gap: 5px;">
-            <button id="mode-draw" class="active" onclick="setMode('draw')" style="flex:1;">🎨 그리기</button>
-            <button id="mode-erase" onclick="setMode('erase')" style="flex:1;">🧽 지우기</button>
+            <button id="mode-draw" class="active" onclick="setMode('draw')" style="flex:1; font-size:11px;">🟩 실 구역</button>
+            <button id="mode-corridor" onclick="setMode('corridor')" style="flex:1; font-size:11px;">🟦 복도</button>
+            <button id="mode-erase" onclick="setMode('erase')" style="flex:1; font-size:11px;">🧽 지우기</button>
         </div>
-        <div style="display: flex; gap: 5px; margin-top: 5px;">
+        <p style="font-size:10px; color:#666; margin:4px 0;">🟩 초록=실 배치 구역 &nbsp; 🟦 파랑=복도(고정)</p>
+        <div style="display: flex; gap: 5px; margin-top: 2px;">
             <button onclick="clearMask()" style="flex:1; font-size:11px;">전체 지우기</button>
-            <button onclick="fillBasicMask(2)" style="flex:1; font-size:11px;">편복도(2줄) L자</button>
-            <button onclick="fillBasicMask(3)" style="flex:1; font-size:11px;">중복도(3줄) ㄷ자</button>
+            <button onclick="fillBasicMask(2)" style="flex:1; font-size:11px;">편복도 L자</button>
+            <button onclick="fillBasicMask(3)" style="flex:1; font-size:11px;">중복도 ㄷ자</button>
         </div>
     </div>
 
@@ -2617,6 +2620,7 @@ const SHAPES = {
 };
 
 let maskMap = Array(GRID_ROWS).fill(0).map(()=>Array(GRID_COLS).fill(0));
+let corridorMap = Array(GRID_ROWS).fill(0).map(()=>Array(GRID_COLS).fill(0));
 let currentMode = 'draw';
 let isMouseDown = false;
 let optimizer = null;
@@ -2652,7 +2656,7 @@ function drawGrid() {
     for(let r=0; r<GRID_ROWS; r++) {
         for(let c=0; c<GRID_COLS; c++) {
             let bg = document.createElement("div");
-            bg.className = "cell-bg" + (maskMap[r][c] ? " masked" : "");
+            bg.className = "cell-bg" + (maskMap[r][c] ? (corridorMap[r][c] ? " corridor" : " masked") : "");
             bg.style.width = CELL_W + "px";
             bg.style.height = CELL_H + "px";
             bg.style.left = (c * CELL_W) + "px";
@@ -2660,8 +2664,10 @@ function drawGrid() {
             
             const p = () => {
                 if(isRunning) return;
-                maskMap[r][c] = (currentMode === 'draw' ? 1 : 0);
-                bg.className = "cell-bg" + (maskMap[r][c] ? " masked" : "");
+                if(currentMode === 'draw')     { maskMap[r][c]=1; corridorMap[r][c]=0; }
+                else if(currentMode === 'erase')    { maskMap[r][c]=0; corridorMap[r][c]=0; }
+                else if(currentMode === 'corridor') { maskMap[r][c]=1; corridorMap[r][c]=1; }
+                bg.className = "cell-bg" + (maskMap[r][c] ? (corridorMap[r][c] ? " corridor" : " masked") : "");
             };
             bg.addEventListener('mousedown', p);
             bg.addEventListener('mouseover', () => { if(isMouseDown) p(); });
@@ -2674,21 +2680,44 @@ function setMode(m) {
     currentMode = m;
     document.getElementById("mode-draw").className = (m==='draw'?'active':'');
     document.getElementById("mode-erase").className = (m==='erase'?'active':'');
+    document.getElementById("mode-corridor").className = (m==='corridor'?'active':'');
 }
 
-function clearMask() { maskMap = Array(GRID_ROWS).fill(0).map(()=>Array(GRID_COLS).fill(0)); drawGrid(); }
+function clearMask() {
+    maskMap = Array(GRID_ROWS).fill(0).map(()=>Array(GRID_COLS).fill(0));
+    corridorMap = Array(GRID_ROWS).fill(0).map(()=>Array(GRID_COLS).fill(0));
+    drawGrid();
+}
 function fillBasicMask(width) {
     clearMask();
     if(width === 2) {
-        // 2-row L shape (편복도)
-        for(let r=2; r<=10; r++) { maskMap[r][3] = 1; maskMap[r][4] = 1; }
-        for(let c=5; c<=10; c++) { maskMap[9][c] = 1; maskMap[10][c] = 1; }
+        // 편복도 L자: 수직 [실col3 | 복도col4] + 수평 [복도row9 | 실row10]
+        for(let r=2; r<=10; r++) {
+            maskMap[r][3]=1;                           // 실 열
+            maskMap[r][4]=1; corridorMap[r][4]=1;      // 복도 열
+        }
+        for(let c=5; c<=10; c++) {
+            maskMap[9][c]=1;  corridorMap[9][c]=1;     // 수평 복도
+            maskMap[10][c]=1;                          // 실 열
+        }
     } else {
-        // 3-row U shape (중복도)
-        for(let r=2; r<=12; r++) {
-            for(let c=2; c<=13; c++) {
-                if(r < 5 || c < 5 || c > 10) maskMap[r][c] = 1;
-            }
+        // 중복도 ㄷ자: U형 복도 + 안�에 실 배치
+        // 상단 바: 실(row2) + 복도(row3) + 실(row4)
+        for(let c=3; c<=12; c++) {
+            maskMap[2][c]=1;
+            maskMap[3][c]=1; corridorMap[3][c]=1;
+            maskMap[4][c]=1;
+        }
+        // 하단 바: 실(row10) + 복도(row11) + 실(row12)
+        for(let c=3; c<=12; c++) {
+            maskMap[10][c]=1;
+            maskMap[11][c]=1; corridorMap[11][c]=1;
+            maskMap[12][c]=1;
+        }
+        // 좌측 수직 연결: col3(복도) + col2(실), rows 4-10
+        for(let r=4; r<=10; r++) {
+            maskMap[r][3]=1; corridorMap[r][3]=1;      // 좌측 수직 복도
+            maskMap[r][2]=1;                           // 좌측 실
         }
     }
     drawGrid();
@@ -2719,10 +2748,10 @@ class Evolutionary {
         return rooms.map(r => {
             let attempts = 0;
             let nx = 0, ny = 0;
-            while(attempts < 50) {
+            while(attempts < 200) {
                 nx = Math.floor(Math.random()*GRID_COLS);
                 ny = Math.floor(Math.random()*GRID_ROWS);
-                if(maskMap[ny][nx] === 1) break;
+                if(maskMap[ny][nx] === 1 && corridorMap[ny][nx] === 0) break;
                 attempts++;
             }
             return {
@@ -2752,10 +2781,15 @@ class Evolutionary {
             next[rIdx].y += Math.floor(Math.random()*3)-1;
         } 
         else if (type < 0.8) {
-            // GLOBAL JUMP TO MASK
+            // GLOBAL JUMP TO MASK (복도 셀 회피)
             let rIdx = Math.floor(Math.random() * next.length);
-            next[rIdx].x = Math.floor(Math.random()*GRID_COLS);
-            next[rIdx].y = Math.floor(Math.random()*GRID_ROWS);
+            let jx, jy, jAttempts = 0;
+            do {
+                jx = Math.floor(Math.random()*GRID_COLS);
+                jy = Math.floor(Math.random()*GRID_ROWS);
+                jAttempts++;
+            } while(jAttempts < 30 && corridorMap[jy] && corridorMap[jy][jx] === 1);
+            next[rIdx].x = jx; next[rIdx].y = jy;
         }
         else {
             // SHAPE MUTATION
@@ -2820,7 +2854,8 @@ class Evolutionary {
                     grid[gy][gx]++; 
                     if(grid[gy][gx]>1) o++;
                     if(maskMap[gy][gx]===0) out++;
-                } else out++;
+                    else if(corridorMap[gy][gx]===1) out++;  // 복도 침범 금지
+                } else out++;;
                 cx+=gx; cy+=gy;
             }
             pos[item.id] = { x: cx/item.shape.length, y: cy/item.shape.length };
@@ -2893,6 +2928,25 @@ class Evolutionary {
             }
         }
 
+        // 4. 복도 접근성 체크: 각 실은 반드시 복도 셀에 인접해야 함
+        const hasCorridorDefined = corridorMap.some(row => row.some(c => c === 1));
+        if(hasCorridorDefined) {
+            for(let item of layout) {
+                let hasAccess = false;
+                outerLoop: for(let cell of item.shape) {
+                    let gx=item.x+cell[0], gy=item.y+cell[1];
+                    const dirs=[[0,1],[1,0],[0,-1],[-1,0]];
+                    for(let d of dirs) {
+                        let nr=gy+d[0], nc=gx+d[1];
+                        if(nr>=0&&nr<GRID_ROWS&&nc>=0&&nc<GRID_COLS&&corridorMap[nr][nc]===1) {
+                            hasAccess=true; break outerLoop;
+                        }
+                    }
+                }
+                if(!hasAccess) s -= 15000;  // 복도 미접촉 강력 패널티
+            }
+        }
+
         return { score: s, overlaps: o, out: out, fragmentedSpaces };
     }
 }
@@ -2950,11 +3004,11 @@ function toggleOptimization() {
         });
         
         // Prevent running if no mask is drawn
-        let maskCount = maskMap.flat().filter(x=>x).length;
-        if(maskCount < p.reduce((sum, r)=>sum+r.mods,0)) {
-            alert("바운더리(마스크) 크기가 선택된 층의 프로그램 면적보다 작습니다!
-
-그리기 도구로 색칠을 더 넓게 해주세요.");
+        const maskCount = maskMap.flat().filter(x=>x).length;
+        const corridorCount = corridorMap.flat().filter(x=>x).length;
+        const roomZoneCount = maskCount - corridorCount;
+        if(roomZoneCount < p.reduce((sum, r)=>sum+r.mods,0)) {
+            alert("실 배치 가능 영역(초록)이 너무 작습니다!\n\n초록 영역을 넓히거나 복도(파랑) 영역을 줄여주세요.");
             return;
         }
 

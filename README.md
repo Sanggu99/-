@@ -92,6 +92,103 @@ Section 6  러닝허브 근접 보상    — 분할 유닛별 교실군 독립 �
 
 ---
 
+## Pipeline & Architecture
+
+### 데이터 파이프라인
+
+프로젝트는 크게 **오프라인 전처리(Python)** → **온라인 최적화(Browser JS)** 두 단계로 나뉩니다.
+
+**① Input 데이터**
+
+| 파일 | 내용 |
+|---|---|
+| `Haneul5_Space_Program.csv` | 실명, 카테고리, 면적(㎡) 원본 데이터 |
+| `Guidelines/*.pdf` | 설계공모 지침서 — 층별 프로그램, 인접 조건 규정 |
+
+**② Python 전처리 (`generate_topology_db.py`, `extract_data.py`)**
+
+CSV를 읽어 각 실에 **층 배정(FLOOR_RULES)**, **인접 관계(adj)**, **인력 강도(tension)** 를 자동으로 부여합니다. 결과는 `Space_Topology_DB.json`으로 저장됩니다. 이 JSON이 브라우저 시뮬레이터의 유일한 데이터 소스입니다.
+
+```
+CSV (실명·면적·카테고리)
+    ↓ extract_data.py       — 카테고리 매핑, 면적 파싱
+    ↓ generate_topology_db.py — 층 배정, adj 링크, tension 산출
+    ↓
+Space_Topology_DB.json       — nodes(실목록) + links(인접관계)
+```
+
+**③ Browser 최적화 (`Space_Galapagos_v8.html`)**
+
+JSON을 로드한 후, 사용자가 브라우저에서 **마스크(maskMap)·복도(corridorMap)·수직코어(coreMap)** 를 직접 드로잉합니다. 이후 GA가 실행되며, 매 세대마다 `evaluate()` 함수가 배치 점수를 계산하고 엘리트 보존 + 교차 + 돌연변이로 다음 세대를 생성합니다.
+
+**④ Output**
+
+- 브라우저 그리드에 **실시간 배치 시각화** (색상+이름 레이블)
+- 우측 History 패널에 **Top 5 최고 배치안** 자동 저장
+- *(v9 예정)* SVG 내보내기 + 면적표 + BCR/FAR 계산
+
+---
+
+### System Architecture Diagram
+
+```mermaid
+flowchart LR
+    classDef input    fill:#1e293b,stroke:#38bdf8,color:#e2e8f0
+    classDef process  fill:#1e1b4b,stroke:#818cf8,color:#e2e8f0
+    classDef engine   fill:#1a1a2e,stroke:#c084fc,color:#e2e8f0
+    classDef output   fill:#0f2027,stroke:#34d399,color:#e2e8f0
+    classDef map      fill:#2d1b1b,stroke:#f87171,color:#e2e8f0
+
+    subgraph IN["① Input"]
+        A[/"Haneul5_Space_Program.csv\n실명·면적·카테고리"/]:::input
+        B[/"Guidelines PDF\n설계공모 지침서"/]:::input
+    end
+
+    subgraph PY["② Python 전처리"]
+        C["extract_data.py\n카테고리 매핑·면적 파싱"]:::process
+        D["generate_topology_db.py\n층 배정 · adj 링크 · tension"]:::process
+        E[("Space_Topology_DB.json\nnodes + links")]:::process
+    end
+
+    subgraph UI["③ Browser — 사용자 입력"]
+        F["maskMap 드로잉\n초록: 배치 가능 영역"]:::map
+        G["corridorMap 드로잉\n파랑: 복도"]:::map
+        H["coreMap 드로잉\n주황: 수직코어(계단·E/V)"]:::map
+    end
+
+    subgraph GA["④ Genetic Algorithm (v8)"]
+        I["Population 초기화\n20개 랜덤 배치안"]:::engine
+        J["evaluate()\nSection 1~6 점수 계산"]:::engine
+        K["토너먼트 선택 k=3"]:::engine
+        L["Crossover 55%\n실 단위 50:50 혼합"]:::engine
+        M["Mutation 35%\n이동·점프·형태변경"]:::engine
+        N["엘리트 보존 20%\n상위 4개 직행"]:::engine
+    end
+
+    subgraph OUT["⑤ Output"]
+        O["실시간 그리드 시각화\n(색상 + 이름 레이블)"]:::output
+        P["Top 5 History\n최고 배치안 자동 저장"]:::output
+        Q["(v9 예정)\nSVG 내보내기 · BCR/FAR"]:::output
+    end
+
+    A --> C
+    B --> D
+    C --> D --> E
+    E --> I
+    F & G & H --> J
+
+    I --> J --> K --> L --> I
+    K --> M --> I
+    N --> I
+    J --> N
+
+    I --> O
+    N --> P
+    P --> Q
+```
+
+---
+
 ## 검증 결과
 
 ### Phase별 Best Score 비교 (1,000세대 기준)
